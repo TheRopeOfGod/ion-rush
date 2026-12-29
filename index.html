@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Ion Rush • World Series</title><link rel="stylesheet" href="style.css"><link rel="preload" href="cover.webp" as="image"></head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="flag" viewBox="0 0 24 24"><path d="M3 22V3h18v13H3M4 4h4v4H4m4 0h4v4H8m-4 0h4v3H4m8-3h4v3h-4m0-11h4v4h-4m4 0h4v4h-4" fill="currentColor" fill-rule="evenodd" stroke-width="1.5"/></symbol>
+<symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+<symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/></symbol>
+<symbol id="full" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+<symbol id="pad" viewBox="0 0 24 24"><path d="M8 16l-3 3q-4 2-3-4l1-6q1-4 4-4h10q3 0 4 4l1 6q1 6-3 4l-3-3ZM6 10h4m-2-2v4m7-1h.1m2.5-2h.1"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+<symbol id="camera" viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
+</defs></svg>
+<canvas id="world"></canvas><canvas id="fx" hidden></canvas>
+<main id="menu">
+<div class="brand"><svg viewBox="0 0 62 32"><path fill="currentColor" stroke="none" d="M0 30 18 2h13L13 30zm19 0L37 2h24L54 13H43L32 30zm19 0 7-11h6l-7 11Z"/></svg>ANTI-GRAVITY SERIES</div>
+<section id="title">
+<h1 aria-label="Ion Rush"><svg viewBox="0 0 500 219" role="img" aria-label="Ion Rush"><g transform="translate(52,1) skewX(-14)" stroke="none" fill-rule="evenodd">
+<path fill="white" d="M0 0h34v101H0zM64 0h87l15 15v71l-15 15H64L49 86V15zm20 26v49h47V26zM181 0h38l48 56V0h33v101h-36l-50-56v56h-33z"/>
+<path fill="var(--acid)" d="M0 112h97l14 14v38l-14 14 21 35H79l-19-33H34v33H0zm34 26v18h43v-18zm91-26h34v74h42v-74h34v86l-15 15h-80l-15-15zM264 112h91v26h-72v11h58l15 14v35l-15 15h-92v-26h73v-12h-58l-15-14v-34zm106 0h34v36h42v-36h34v101h-34v-38h-42v38h-34z"/>
+</g></svg></h1>
+<div class="venue"><i></i> WORLD SERIES <b>/</b> 2126</div>
+<div class="actions"><button id="cup" class="primary"><svg><use href="#flag"/></svg><span id="cupText">Championship</span></button><button id="quick" class="ghost">Quick race</button></div>
+<div class="links"><button id="trial">Time trial</button><button id="garage">Garage</button><button id="controls"><svg><use href="#pad"/></svg>Controls</button></div>
+</section>
+<div id="foot"><div><small>ACTIVE CAR</small><span id="carname"></span></div><div class="record"><small>RACE CREDITS</small><span id="bank"></span></div><div class="record"><small>CUP WINS</small><span id="wins"></span></div></div>
+</main>
+<div id="hud" hidden>
+<div id="score"><div><small>POS</small><strong id="pos">4</strong><span> / 6</span></div><div><small>LAP</small><strong id="lap">1</strong><span id="laps"> / 2</span></div></div>
+<div id="status"></div><div id="time">00:00.000</div>
+<canvas id="map" width="360" height="230"></canvas>
+<div id="speed"><strong id="km">0</strong><small>KM/H</small><div class="bar"><i id="energy"></i></div><label>BOOST</label><div class="bar health"><i id="hull"></i></div><label id="hp">HULL</label></div>
+<div id="touch"><div><button data-code="KeyA" aria-label="Steer left">‹</button><button data-code="KeyD" aria-label="Steer right">›</button></div><div><button data-code="ShiftLeft">BOOST</button><button data-code="KeyS">BRAKE</button><button data-code="KeyW">GO</button></div></div>
+</div>
+<div id="wait" hidden></div><div id="signal" hidden></div>
+<nav><button id="view" aria-label="Change camera" hidden><svg><use href="#camera"/></svg></button><button id="audio" aria-label="Mute"><svg><use href="#sound"/></svg></button><button id="expand" aria-label="Fullscreen"><svg><use href="#full"/></svg></button><button id="hold" aria-label="Pause" hidden><svg><use href="#pause"/></svg></button></nav>
+<dialog id="panel"><div id="body"></div></dialog>
+<script type="module" src="game.js"></script>
+</body></html>
