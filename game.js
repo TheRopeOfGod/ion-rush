@@ -320,7 +320,8 @@ try{nickname=clean(localStorage.getItem('ion-name')||'Pilot '+randomId(3))}catch
 function leaveRoom(){
  const r=room
  if(!r)return
- room=null;clearInterval(r.timer);clearTimeout(r.timeout);r.peer?.destroy()
+ if(r.host)tell(r,{type:'closed'});else r.link?.send({type:'leave'})
+ room=null;r.stop?.();clearTimeout(r.timeout);r.net?.close()
  total(6);loaded='';clear();announce('');$('wait').hidden=true
 }
 function entrance(error='',code=''){
@@ -330,7 +331,7 @@ function entrance(error='',code=''){
  <button class="primary" id="create">Create room</button>
  <div class="mpLine"><input id="code" class="mpField" aria-label="Room code" placeholder="Room code" maxlength="6" autocomplete="off" style="text-transform:uppercase;margin:0" value="${valid(code)?code:''}"><button id="join">Join room</button></div>
  <div id="mpError" class="mpError"></div>
- <p>2–8 drivers · Two laps · Stock cars<br>Share your code with friends only. The host must stay in the race. Direct connections may reveal your IP to other players.</p>`,[],menu)
+ <p>2–8 drivers · Two laps · Stock cars<br>Share your code with friends only. The host keeps the game open for everyone. Direct connections may reveal your IP to other players.</p>`,[],menu)
  $('mpError').textContent=error
  function connect(host){
   const key=host?randomId(6):$('code').value.trim().toUpperCase()
@@ -345,103 +346,140 @@ function entrance(error='',code=''){
 button('online',()=>entrance())
 if(valid(invite))entrance('',invite)
 
-function send(c,data){
- if(c?.open&&c.dataChannel?.bufferedAmount<128000)c.send(data)
-}
-function broadcast(data){for(const p of room.players)send(p.conn,data)}
+function tell(r,data){for(const p of r.players)p.link?.send(data)}
 function fail(msg){entrance(msg,room?.host?'':room?.code)}
 function deadline(r,ms,msg){
  clearTimeout(r.timeout)
  r.timeout=setTimeout(()=>{if(room===r)fail(msg)},ms)
 }
+const NO_HOST='The host did not answer. Ask them to keep the game open on their screen, then try again.'
 async function openRoom(host,code){
- const me={name:nickname,model:save.car,ready:host,id:randomId(10)}
- const r=room={host,code,me,players:[me],phase:'connecting',track:0,round:0}
+ const me={name:nickname,model:save.car,ready:host}
+ const r=room={host,code,me,players:[me],key:randomId(20),phase:'connecting',track:0,round:0}
  panel(host?'Creating room':'Joining '+code,'<p>Connecting to the grid…</p>',[['Cancel',menu]],menu)
- deadline(r,18000,'Connection timed out. Check the code or try another network.')
+ deadline(r,25000,host?'Could not open a room. Check your internet connection.':NO_HOST)
  try{
-  await import('./peerjs.min.js')
+  const net=await import('./net.js?v=rooms2')
   if(room!==r)return
-  const address='ionrush-v1-'+code
-  const peer=r.peer=new window.Peer(host?address:'ionguest-'+me.id)
-  peer.on('error',e=>{
-   if(room!==r)return
-   if(host&&r.phase!=='connecting'&&['webrtc','peer-unavailable','negotiation-failed'].includes(e.type))return
-   fail(e.type==='peer-unavailable'?'Room not found. Check the code.':e.type==='unavailable-id'?'Code in use. Create a new room.':'Connection failed. Try another network.')
-  })
-  peer.on('disconnected',()=>{if(room===r&&!peer.destroyed)fail('Signalling lost. Rejoin or create another room.')})
-  peer.on('connection',c=>{
-   if(!host||room!==r){c.close();return}
-   let player
-   const timeout=setTimeout(()=>{if(!player)c.close()},12000)
-   c.on('data',m=>{
-    if(room!==r||!m)return
-    if(!player){
-     if(m.type!=='join')return
-     clearTimeout(timeout)
-     if(r.phase!=='lobby'||r.players.length>=8){
-      send(c,{type:'reject',reason:r.phase!=='lobby'?'Race in progress. Try again after the finish.':'Room full. All eight seats are taken.'})
-      setTimeout(()=>c.close(),700);return
-     }
-     player={name:clean(m.name),id:randomId(10),model:[1,2].includes(m.model)?m.model:0,conn:c,ready:false}
-     r.players.push(player);syncLobby();return
-    }
-    if(m.type==='ready'&&r.phase==='lobby'&&m.track===r.track){player.ready=!!m.ready;syncLobby()}
-    if(m.round!==r.round)return
-    if(m.type==='loaded'&&r.phase==='loading'){player.loaded=true;beginIfReady()}
-    if(m.type==='input'&&r.phase==='running'){
-     player.last=performance.now()
-     player.input={gas:!!m.gas,turn:[-1,1].includes(m.turn)?m.turn:0,boost:!!m.boost,brake:!!m.brake}
-    }
-   })
-   const drop=()=>{
-    clearTimeout(timeout)
-    if(room!==r||!player||player.left)return
-    player.left=true;r.players=r.players.filter(p=>p!==player)
-    if(r.phase==='lobby')syncLobby()
-    else if(r.phase==='loading'||r.players.length<2)resetLobby('Driver left. Grid reset.')
+  if(host){
+   r.net=net.openHost(code,{ready(){if(room===r&&r.phase==='connecting'){r.phase='lobby';syncLobby()}},link:l=>meet(r,l)})
+   const rest=net.ticker(()=>{if(room===r)sweep(r);else rest()},1000)
+  }else r.net=net.openGuest(code,{link:l=>enter(r,l),missing(){if(room===r)fail('Room not found. Check the code, and that the host has the game open.')}})
+  r.ticker=net.ticker
+ }catch(e){console.error(e);if(room===r)fail('Unable to open multiplayer in this browser.')}
+}
+
+// Host side. A driver keeps their seat for a moment when their connection drops, and gets it back with their private key.
+const COMEBACK=15000
+function meet(r,link){
+ let player
+ const late=setTimeout(()=>{if(!player)link.close()},12000)
+ link.onmessage=m=>{
+  if(room!==r)return
+  if(!player){
+   if(m.type!=='join')return
+   clearTimeout(late)
+   const key=typeof m.key==='string'&&m.key.length===20?m.key:''
+   player=key&&r.players.find(p=>p.key===key)
+   if(player){
+    const old=player.link
+    player.link=link;player.lost=0;old?.close();welcomeBack(r,player,m.round);return
    }
-   c.on('close',drop);c.on('error',drop)
-  })
-  peer.on('open',()=>{
-   if(room!==r)return
-   if(host){r.phase='lobby';syncLobby();return}
-   const c=r.conn=peer.connect(address,{reliable:true,serialization:'json'})
-   c.on('open',()=>send(c,{type:'join',name:nickname,model:me.model}))
-   c.on('close',()=>{if(room===r)fail('Host disconnected. Room closed.')})
-   c.on('error',()=>{if(room===r)fail('Could not reach the host.')})
-   c.on('data',m=>{
-    if(room!==r||!m)return
-    if(m.type==='reject'){fail(m.reason);return}
-    if(m.type==='lobby'){
-     r.phase='lobby';r.track=m.track;r.slot=m.slot;r.list=m.list;r.round=m.round
-     lobby(m.note);return
-    }
-    if(m.type==='load'&&r.phase==='lobby'){r.round=m.round;loadGrid(r);return}
-    if(m.round!==r.round)return
-    if(m.type==='state'&&r.phase==='running')receive(r,m)
-    if(m.type==='results')results(m.rows)
-   })
-  })
- }catch{if(room===r)fail('Unable to open multiplayer in this browser.')}
+   if(r.phase!=='lobby'||r.players.length>=8||!key){
+    link.send({type:'reject',reason:r.phase!=='lobby'?'Race in progress. Try again after the finish.':'Room full. All eight seats are taken.'})
+    setTimeout(()=>link.close(),2500);return
+   }
+   player={name:clean(m.name),key,model:[1,2].includes(m.model)?m.model:0,link,ready:false,lost:0}
+   r.players.push(player);syncLobby();return
+  }
+  if(player.link!==link||player.left)return
+  if(m.type==='leave'){drop(r,player);return}
+  if(m.type==='ready'&&r.phase==='lobby'&&m.track===r.track){player.ready=!!m.ready;syncLobby()}
+  if(m.round!==r.round)return
+  if(m.type==='loaded'&&r.phase==='loading'){player.loaded=true;beginIfReady()}
+  if(m.type==='input'&&r.phase==='running'){
+   player.last=performance.now()
+   player.input={gas:!!m.gas,turn:[-1,1].includes(m.turn)?m.turn:0,boost:!!m.boost,brake:!!m.brake}
+  }
+ }
+ link.onclose=()=>{
+  clearTimeout(late)
+  if(room!==r||!player||player.link!==link||player.left)return
+  player.link=null;player.lost=performance.now()
+  if(r.phase==='lobby')syncLobby()
+ }
+}
+function welcomeBack(r,player,round){
+ if(r.phase==='lobby'){syncLobby();return}
+ player.link.send({type:'back'})
+ // Missed the start of this round: show the lobby again, then load.
+ if(round!==r.round&&r.phase==='loading'){player.link.send(lobbyFor(r,player));player.link.send({type:'load',round:r.round})}
+ if(r.phase==='results')player.link.send({type:'results',round:r.round,rows:r.rows})
+}
+function sweep(r){
+ for(const p of r.players.slice(1))if(p.lost&&performance.now()-p.lost>COMEBACK)drop(r,p)
+}
+function drop(r,player){
+ if(player.left||room!==r)return
+ player.left=true;r.players=r.players.filter(p=>p!==player)
+ const link=player.link;player.link=null;link?.close()
+ if(r.phase==='lobby')syncLobby()
+ else if(r.phase==='loading'||r.players.length<2)resetLobby('Driver left. Grid reset.')
+}
+
+// Guest side.
+function enter(r,link){
+ if(room!==r){link.close();return}
+ r.link=link;r.fresh=performance.now()
+ link.onmessage=m=>{
+  if(room!==r||r.link!==link)return
+  if(m.type==='reject'){fail(m.reason);return}
+  if(m.type==='closed'){fail('The host closed the room.');return}
+  if(m.type==='back'){
+   clearTimeout(r.timeout);r.fresh=performance.now()
+   if(r.phase==='loading'||mode==='loading')deadline(r,60000,'The race could not start in time.')
+   return
+  }
+  if(m.type==='lobby'){
+   r.phase='lobby';r.track=m.track;r.slot=m.slot;r.list=m.list;r.round=m.round
+   lobby(m.note);return
+  }
+  if(m.type==='load'&&r.phase==='lobby'){r.round=m.round;loadGrid(r);return}
+  if(m.round!==r.round)return
+  if(m.type==='state'&&r.phase==='running')receive(r,m)
+  if(m.type==='results'){r.phase='results';results(m.rows)}
+ }
+ link.onclose=()=>{
+  if(room!==r||r.link!==link)return
+  r.link=null
+  if($('note'))$('note').textContent='Connection lost. Reconnecting…'
+  if($('goGrid'))$('goGrid').disabled=true
+  deadline(r,25000,r.phase==='connecting'?NO_HOST:'Lost the connection to the host.')
+  r.net.dial()
+ }
+ link.send({type:'join',name:nickname,model:r.me.model,key:r.key,round:r.round})
+ if(r.phase==='running')link.send({type:'loaded',round:r.round})
 }
 function syncLobby(note=''){
  const r=room
- r.list=r.players.map(({name,model,ready})=>({name,model,ready}))
+ r.list=r.players.map(({name,model,ready,lost})=>({name,model,ready:ready&&!lost,away:!!lost}))
  r.slot=0
- r.players.forEach((p,slot)=>send(p.conn,{type:'lobby',slot,list:r.list,track:r.track,round:r.round,note}))
+ for(const p of r.players)p.link?.send(lobbyFor(r,p,note))
  lobby(note)
+}
+function lobbyFor(r,player,note=''){
+ return {type:'lobby',slot:r.players.indexOf(player),list:r.list,track:r.track,round:r.round,note}
 }
 function lobby(note=''){
  const r=room
- clearTimeout(r.timeout);clearInterval(r.timer);menuView()
+ clearTimeout(r.timeout);r.stop?.();menuView()
  const ready=r.list[r.slot].ready
- const roster=r.list.map((p,i)=>`<div class="mpRow"><i style="background:#${colors[i].toString(16).padStart(6,'0')}"></i>${clean(p.name)}${i===r.slot?' · You':''}<small>${i===0?'HOST':p.ready?'READY':'WAITING'}</small></div>`).join('')
+ const roster=r.list.map((p,i)=>`<div class="mpRow"><i style="background:#${colors[i].toString(16).padStart(6,'0')}"></i>${clean(p.name)}${i===r.slot?' · You':''}<small>${i===0?'HOST':p.away?'RECONNECTING':p.ready?'READY':'WAITING'}</small></div>`).join('')
  panel('Room · '+r.list.length+'/8',`<div class="mpLine"><span class="gridcode">${r.code}</span><button id="share">Copy invite</button></div>
  <div class="mpLine">${r.host?'<button id="prevTrack" aria-label="Previous circuit">‹</button>':''}<b>${tracks[r.track].name}</b>${r.host?'<button id="nextTrack" aria-label="Next circuit">›</button>':''}</div>
  ${roster}<p id="note"></p><button class="primary" id="goGrid">${r.host?'Start race':ready?'Cancel ready':'Ready up'}</button>
  <button class="ghost" id="leaveGrid">${r.host?'Close room':'Leave room'}</button>`,[],menu)
- $('note').textContent=note||(r.host?'Start when everyone is ready.':'The host chooses the circuit.')
+ $('note').textContent=note||(r.host?r.list.length<2?'Share the code and keep this page open.':'Start when everyone is ready.':'The host chooses the circuit.')
  button('share',async()=>{
   const url=new URL(location.href);url.search='';url.hash='';url.searchParams.set('room',r.code)
   try{await navigator.clipboard.writeText(url.href);if($('share'))$('share').textContent='Copied!'}catch{prompt('Copy invite',url.href)}
@@ -455,9 +493,9 @@ function lobby(note=''){
   $('goGrid').disabled=r.list.length<2||!r.list.every(p=>p.ready)
   button('goGrid',()=>{
    r.round++;r.players.forEach(p=>{p.loaded=false;p.input={}})
-   broadcast({type:'load',round:r.round});loadGrid(r)
+   tell(r,{type:'load',round:r.round});loadGrid(r)
   })
- }else button('goGrid',()=>{sound();send(r.conn,{type:'ready',ready:!ready,track:r.track})})
+ }else button('goGrid',()=>{sound();r.link?.send({type:'ready',ready:!ready,track:r.track})})
 }
 function menuView(){
  mode='menu';showHud(false);clear();announce('');mix();$('wait').hidden=true
@@ -483,23 +521,40 @@ async function loadGrid(r){
  race=new Race({model:r.grid[0].model,onEvent:event})
  race.cars=r.grid.map(({model,slot})=>({...new Race({model}).me,slot,s:-Math.floor(slot/2)*7,x:slot%2?2.7:-2.7}))
  car=race.me=race.cars[0];bots=race.cars.slice(1);ghost=null
- clock=hit=steer=flash=shake=mist=0;count=3;rank=r.slot+1;using=false;cam=0;status='';spark=[]
+ r.target=null;r.shown=-Infinity;clock=hit=steer=flash=shake=mist=0;count=3;rank=r.slot+1;using=false;cam=0;status='';spark=[]
  total(r.grid.length);$('score').firstElementChild.hidden=false;$('laps').textContent=' / 2'
- deadline(r,45000,'A driver could not load the track in time.')
+ deadline(r,60000,'The race could not start in time.')
+ if(r.host)r.timeout=late(r)
  try{
   await init()
   if(room!==r||r.phase!=='loading'||roundId!==r.round){loaded='';return}
   showHud(true);draw(0);hud();$('wait').textContent='Waiting for drivers…'
   if(r.host){r.me.loaded=true;beginIfReady()}
   else{
-   r.phase='running';r.lastPacket=performance.now();r.target=null
-   r.timer=setInterval(()=>{
-    if(performance.now()-r.lastPacket>12000){fail('Host stopped responding.');return}
-    send(r.conn,{type:'input',round:r.round,...controls()})
+   r.phase='running';r.fresh=performance.now()
+   let said='',at=0,last=r.fresh
+   r.stop=r.ticker(()=>{
+    const t=performance.now()
+    if(t-last>2000)r.fresh=t // this device was asleep, not the host
+    last=t
+    // Mid-race the host is never quiet. If nothing arrives, find another route.
+    if(mode!=='loading'&&r.link&&t-r.fresh>5000){r.link.close();return}
+    const input=controls(),what=JSON.stringify(input)
+    if(r.link?.kind==='relay'&&what===said&&t-at<120)return
+    said=what;at=t;r.link?.cast({type:'input',round:r.round,...input})
    },33)
-   send(r.conn,{type:'loaded',round:r.round})
+   r.link?.send({type:'loaded',round:r.round})
   }
  }catch(e){console.error(e);if(room===r)fail('Unable to load this circuit. Please retry.')}
+}
+// Whoever cannot load the track in time leaves the grid. Everyone else keeps the room.
+function late(r){
+ clearTimeout(r.timeout)
+ return setTimeout(()=>{
+  if(room!==r||r.phase!=='loading')return
+  if(!r.me.loaded){fail('Unable to load this circuit. Please retry.');return}
+  for(const p of r.players.slice(1))if(!p.loaded){p.link?.send({type:'reject',reason:'The track took too long to load on this device.'});p.link=null;drop(r,p)}
+ },45000)
 }
 function controls(){
  return {gas:keys.has('KeyW'),brake:keys.has('KeyS'),boost:keys.has('ShiftLeft'),turn:+keys.has('KeyD')-keys.has('KeyA')}
@@ -507,17 +562,18 @@ function controls(){
 function beginIfReady(){
  const r=room
  if(!r.players.every(p=>p.loaded))return
- clearTimeout(r.timeout);r.phase='running'
+ clearTimeout(r.timeout);r.phase='running';r.beat=0
  const owners=new Map()
  r.drivers=r.players.map((p,i)=>{
-  const events=[]
+  const events=[],held=[]
   const sim=new Race({model:p.model,onEvent:(...args)=>events.push(args)})
-  sim.me=race.cars[i];sim.cars=[sim.me];sim.field=race.cars;sim.owners=owners
+  // The race runs on its own copies. The cars on screen glide after them, on the host as on every guest.
+  sim.me={...race.cars[i]};sim.cars=[sim.me];sim.owners=owners
   owners.set(sim.me,sim)
-  return {p,sim,events,slot:i}
+  return {p,sim,events,held,slot:i}
  })
  r.start=performance.now()+3000;r.elapsed=0;r.cutoff=240
- r.timer=setInterval(()=>simulate(r),1000/30)
+ r.stop=r.ticker(()=>simulate(r),1000/30)
  simulate(r)
 }
 function simulate(r){
@@ -540,50 +596,66 @@ function simulate(r){
  }
  const order=r.drivers.slice().sort((a,b)=>Number(!!a.p.left)-Number(!!b.p.left)||(a.sim.me.finish||Infinity)-(b.sim.me.finish||Infinity)||b.sim.me.s-a.sim.me.s||a.slot-b.slot)
  if(order[0].sim.me.finish)r.cutoff=Math.min(r.cutoff,order[0].sim.me.finish+30)
- const cars=r.drivers.map(({sim:{me:o}})=>[o.s,o.x,o.v,o.air,o.up,o.turn,o.kick,o.roll,o.bonus,o.finish].map(v=>Math.round(v*1000)/1000))
- for(const d of r.drivers){
-  if(d.p.left)continue
-  const {energy,hull,draft,using,lap}=d.sim
-  const snapshot={type:'state',round:r.round,time:time<0?time:r.elapsed,cars,energy,hull,draft,using,lap,rank:order.indexOf(d)+1,events:d.events.splice(0)}
-  if(d.slot===0)receive(r,snapshot)
-  else send(d.p.conn,snapshot)
+ const round=v=>Math.round(v*1000)/1000
+ const cars=r.drivers.map(({sim:{me:o}})=>fields.map(f=>round(o[f])))
+ const you=r.drivers.map(d=>{const {energy,hull,draft,using,lap}=d.sim;return [round(energy),round(hull),round(draft),+using||0,lap,order.indexOf(d)+1]})
+ const news=r.drivers.map(d=>{const list=d.events.splice(0);d.held.push(...list);return list})
+ const state=events=>({type:'state',round:r.round,time:round(time<0?time:r.elapsed),cars,you,events})
+ for(const d of r.drivers)if(d.p.link?.kind==='direct')d.p.link.cast(state(news))
+ // One note at half the rate serves everybody on the relay.
+ if(++r.beat%2===0){
+  const held=r.drivers.map(d=>d.held.splice(0))
+  if(r.drivers.some(d=>d.p.link?.kind==='relay'))r.net.castRelay(state(held))
  }
+ receive(r,state(news))
  if(r.elapsed>=r.cutoff||field.every(o=>o.finish)){
   const rows=order.map(({p,sim})=>({name:p.name,time:p.left?0:sim.me.finish}))
-  broadcast({type:'results',round:r.round,rows});results(rows)
+  r.rows=rows;tell(r,{type:'results',round:r.round,rows});results(rows)
  }
 }
-function receive(r,m){
- clearTimeout(r.timeout);r.lastPacket=performance.now()
- if(mode==='loading'){mode='count';prev=performance.now();$('wait').hidden=true;announce(3);tone(440)}
+function setClock(time){
  const old=Math.ceil(count)
- count=Math.max(0,-m.time);clock=Math.max(0,m.time)
+ count=Math.max(0,-time);clock=Math.max(0,time)
  if(count&&Math.ceil(count)!==old){announce(Math.ceil(count));tone(440)}
  if(!count&&mode==='count'){mode='race';announce('GO');tone(880,.4)}
- r.target=m.cars;rank=m.rank;using=!!m.using
- race.energy=m.energy;race.hull=m.hull;race.draft=m.draft;race.lap=m.lap
- for(const args of m.events)event(...args)
 }
-const fields=['s','x','v','air','up','turn','kick','roll','bonus','finish']
+function receive(r,m){
+ const mine=m.you?.[r.slot]
+ if(!mine||!Array.isArray(m.cars))return
+ clearTimeout(r.timeout);r.fresh=performance.now()
+ if(mode==='loading'){mode='count';prev=performance.now();$('wait').hidden=true;announce(3);tone(440)}
+ r.target=m.cars;r.time=m.time
+ ;[race.energy,race.hull,race.draft,using,race.lap,rank]=mine;using=!!using
+ for(const args of m.events?.[r.slot]||[])event(...args)
+}
+const fields=['s','x','v','air','up','turn','kick','roll','bonus','finish','dx']
+// Updates arrive 15 to 30 times a second, and not evenly. Cars keep moving between them and glide onto the newest one.
 function onlineFrame(dt){
  const r=room
  if(!r.target)return
- const factor=Math.min(1,dt*28)
+ const age=Math.min(.3,(performance.now()-r.fresh)/1000),pull=1-Math.exp(-dt*15)
+ const glide=(from,to,most)=>Math.abs(to-from)<most?from+(to-from)*pull:to
+ setClock(r.shown=Math.max(r.shown,r.time+age))
  for(const o of race.cars){
   const values=r.target[o.slot]
-  fields.forEach((f,i)=>{
-   o[f]=i<2&&Math.abs(values[i]-o[f])<9?o[f]+(values[i]-o[f])*factor:values[i]
-  })
+  if(!values)continue
+  const [s,x,v,air,up,turn,kick,roll,bonus,finish,dx]=values,on=!finish&&!count
+  Object.assign(o,{v,up,roll,bonus,finish,dx})
+  o.s=glide(o.s+(on?v*dt:0),s+(on?v*age:0),14)
+  o.x=clamp(glide(o.x+(on?dx*dt:0),x+(on?dx*Math.min(age,.12):0),4),-6.08,6.08)
+  o.air=Math.max(0,glide(o.air,air,3));o.turn=glide(o.turn,turn,2);o.kick=glide(o.kick,kick,2)
  }
  steer=car.turn;flash=Math.max(0,flash-dt)
- if(clock>.68)announce(car.finish?'FINISHED':'')
+ if(!r.host&&!r.link)announce('RECONNECTING')
+ else if(clock>.68||$('signal').textContent==='RECONNECTING')announce(car.finish?'FINISHED':'')
  draw(Math.min(.1,dt));hud();mix()
  if(car.finish)$('status').textContent=format(car.finish)+' · WAITING FOR DRIVERS'
 }
 function results(rows){
  const r=room
- clearInterval(r.timer);r.phase='results';mode='results';clear();announce('');mix()
+ r.stop?.();r.phase='results';mode='results';clear();announce('');mix()
  panel('Race results',rows.map((p,i)=>row((i+1)+' · '+clean(p.name),p.time?format(p.time):'DNF')).join('')+
  (r.host?'':'<p>Waiting for the host to reopen the grid.</p>'),
  r.host?[['Back to lobby',()=>resetLobby('')],['Close room',menu]]:[['Leave room',menu]],null)
 }
+window.addEventListener('pagehide',()=>{if(room)menu()})
