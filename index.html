@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Ion Rush • World Series</title><link rel="stylesheet" href="style.css?v=rooms1"><link rel="preload" href="cover.webp" as="image"></head>
+<meta name="theme-color" content="#07141c"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ion Rush"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<title>Ion Rush • World Series</title><link rel="stylesheet" href="style.css?v=touch1"><link rel="stylesheet" href="touch.css?v=touch1"><link rel="preload" href="cover.webp" as="image"></head>
 <body>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol id="flag" viewBox="0 0 24 24"><path d="M3 22V3h18v13H3M4 4h4v4H4m4 0h4v4H8m-4 0h4v3H4m8-3h4v3h-4m0-11h4v4h-4m4 0h4v4h-4" fill="currentColor" fill-rule="evenodd" stroke-width="1.5"/></symbol>
@@ -11,6 +13,14 @@
 <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
 <symbol id="camera" viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/></symbol>
 <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
+<symbol id="left" viewBox="0 0 24 24"><path d="m15 4-8 8 8 8"/></symbol>
+<symbol id="right" viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></symbol>
+<symbol id="bolt" viewBox="0 0 24 24"><path d="M14 2 5 13.500h6L9.500 22 19 10h-6.500z" fill="currentColor" stroke-width="1.200"/></symbol>
+<symbol id="slow" viewBox="0 0 24 24"><path d="m5 5 7 6 7-6M5 13l7 6 7-6"/></symbol>
+<symbol id="go" viewBox="0 0 24 24"><path d="m5 11 7-6 7 6M5 19l7-6 7 6"/></symbol>
+<symbol id="team" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c0-4 2.700-6.500 6.500-6.500s6.500 2.500 6.500 6.500M15.500 4.800a3.500 3.500 0 0 1 0 6.400M18 14.200c2.200.900 3.500 2.900 3.500 5.800"/></symbol>
+<symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="14" r="7.500"/><path d="M12 10v4l2.500 1.500M9.500 2.500h5M12 2.500v4"/></symbol>
+<symbol id="tune" viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.500" cy="7" r="2.500"/><circle cx="8.500" cy="17" r="2.500"/></symbol>
 </defs></svg>
 <canvas id="world"></canvas><canvas id="fx" hidden></canvas>
 <main id="menu">
@@ -22,7 +32,7 @@
 </g></svg></h1>
 <div class="venue"><i></i> WORLD SERIES <b>/</b> 2126</div>
 <div class="actions"><button id="cup" class="primary"><svg><use href="#flag"/></svg><span id="cupText">Championship</span></button><button id="quick" class="ghost">Quick race</button></div>
-<div class="links"><button id="online">Multiplayer</button><button id="trial">Time trial</button><button id="garage">Garage</button><button id="controls"><svg><use href="#pad"/></svg>Controls</button></div>
+<div class="links"><button id="online"><svg class="dock"><use href="#team"/></svg>Multiplayer</button><button id="trial"><svg class="dock"><use href="#timer"/></svg>Time trial</button><button id="garage"><svg class="dock"><use href="#tune"/></svg>Garage</button><button id="controls"><svg><use href="#pad"/></svg>Controls</button></div>
 </section>
 <div id="foot"><div><small>ACTIVE CAR</small><span id="carname"></span></div><div class="record"><small>RACE CREDITS</small><span id="bank"></span></div><div class="record"><small>CUP WINS</small><span id="wins"></span></div></div>
 </main>
@@ -31,10 +41,13 @@
 <div id="status"></div><div id="time">00:00.000</div>
 <canvas id="map" width="360" height="230"></canvas>
 <div id="speed"><strong id="km">0</strong><small>KM/H</small><div class="bar"><i id="energy"></i></div><label>BOOST</label><div class="bar health"><i id="hull"></i></div><label id="hp">HULL</label></div>
-<div id="touch"><div><button data-code="KeyA" aria-label="Steer left">‹</button><button data-code="KeyD" aria-label="Steer right">›</button></div><div><button data-code="ShiftLeft">BOOST</button><button data-code="KeyS">BRAKE</button><button data-code="KeyW">GO</button></div></div>
+<div id="touch">
+<div id="wheel" class="pad"><button data-code="KeyA" aria-label="Steer left"><svg><use href="#left"/></svg></button><button data-code="KeyD" aria-label="Steer right"><svg><use href="#right"/></svg></button></div>
+<div id="pedals" class="pad"><button data-code="KeyS" class="brake"><svg><use href="#slow"/></svg><span>Brake</span></button><button data-code="ShiftLeft" class="boost"><svg><use href="#bolt"/></svg><span>Boost</span><i id="charge" aria-hidden="true"><svg><use href="#bolt"/></svg><span>Boost</span></i></button><button data-code="KeyW" class="go"><svg><use href="#go"/></svg><span>Go</span></button></div>
+</div>
 </div>
 <div id="wait" hidden></div><div id="signal" hidden></div>
 <nav><button id="view" aria-label="Change camera" hidden><svg><use href="#camera"/></svg></button><button id="audio" aria-label="Mute"><svg><use href="#sound"/></svg></button><button id="expand" aria-label="Fullscreen"><svg><use href="#full"/></svg></button><button id="hold" aria-label="Pause" hidden><svg><use href="#pause"/></svg></button></nav>
 <dialog id="panel"><div id="body"></div></dialog>
-<script type="module" src="game.js?v=rooms3"></script>
+<script type="module" src="game.js?v=touch1"></script>
 </body></html>
