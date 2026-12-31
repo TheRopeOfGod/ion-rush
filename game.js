@@ -1,9 +1,9 @@
 import * as T from './three.module.min.js';
 import {route,build,frame,L,wrap,pads,curvature,setup,tunnel,level} from './track.js';
 import {tracks,vehicles,names,points,fleetColors,levels} from './series.js';
-import {Race} from './physics.js';
+import {Race} from './physics.js?v=rooms1';
 import {racer} from './vehicle.js';
-import {lightweight} from './lite.js';
+import {lightweight} from './lite.js?v=rooms1';
 const $=id=>document.getElementById(id),keys=new Set(),clamp=T.MathUtils.clamp;
 let mode='menu',cam=0,muted=false,audio,volume,osc,filter,wind,using=false,clock=0,count=3,rank=6,hit=0,steer=0,flash=0,delay,feedback;
 let engine,scene,camera,mirror,target,course,car,bots=[],quality=1,slow=0,lite,race,ghost,ghostView,loaded='',round=0,reverse=false,kind='quick',trial=false,shake=0,spinSide=1;
@@ -65,9 +65,10 @@ home();
 function row(a,b,cls=''){return '<div class="row '+cls+'"><b>'+a+'</b><span>'+b+'</span></div>'}
 function showHud(active){$('hud').hidden=$('fx').hidden=$('hold').hidden=$('view').hidden=!active;$('menu').hidden=active}
 function clear(){keys.clear();document.querySelectorAll('.down').forEach(n=>n.classList.remove('down'))}
-function menu(){$('panel').close();$('wait').hidden=true;mode='menu';showHud(false);clear();$('signal').hidden=true;mix();home()}
+function menu(){leaveRoom();$('panel').close();$('wait').hidden=true;mode='menu';showHud(false);clear();$('signal').hidden=true;mix();home()}
 let before;
 function pause(){
+ if(room){if(mode==="race"||mode==="count")exitPrompt();return}
  if(mode==='paused'){resume();return}
  if(!['race','count'].includes(mode))return;
  before=mode;mode='paused';clear();mix();pauseMenu()
@@ -142,7 +143,7 @@ function dispose(){
  list.add(scene.environment);list.forEach(o=>o?.dispose());scene.clear()
 }
 async function init(){
- let id=[level.id,reverse,trial,save.car,!!race.ghost.length].join();
+ let id=[level.id,reverse,trial,save.car,!!race.ghost.length,room?room.grid.map(p=>p.model).join("")+":"+room.slot:"solo"].join();
  if(id===loaded)return;
  const loader=new T.TextureLoader();
  const [sky,leaves]=await Promise.all([level.sky+'.webp','grove.webp'].map(url=>loader.loadAsync(url)));
@@ -161,7 +162,7 @@ async function init(){
  hemi=new T.HemisphereLight(0xe4f6ff,0xaab698,1.48);scene.add(hemi);sun=new T.DirectionalLight(level.sun,2.33);sun.position.set(-20,25,-9);scene.add(sun);
  rim=new T.PointLight(level.accent,0,13);scene.add(rim);
  course=build(scene,target,leaves);resize();
- let fleet=trial?[0]:[0,1,2,3,4,5];trail=fleet.map(i=>{let v=racer(i?fleetColors[i]:vehicles[save.car].color,!i,i?i%3:save.car);scene.add(v.root);return v});
+ let fleet=room?race.cars.map((_,i)=>i):trial?[0]:[0,1,2,3,4,5];trail=fleet.map(i=>{let v=room?racer(colors[race.cars[i].slot],!i,race.cars[i].model):racer(i?fleetColors[i]:vehicles[save.car].color,!i,i?i%3:save.car);scene.add(v.root);return v});
  ghostView=null;
  if(trial&&race.ghost.length){
   ghostView=racer(0x56e5ff,false,save.car);let mat=new T.MeshBasicMaterial({transparent:true,opacity:.115,depthWrite:false,color:0x26ecff});
@@ -193,6 +194,8 @@ function event(type,amount,side){
  status={hit:'CONTACT',wreck:'CRASH · RECOVERING',boost:'BOOST',land:'',air:'AIRBORNE',lap:'FINAL LAP'}[type];flash=type==='wreck'?1.1:type==='lap'?1.5:.6
 }
 async function start(){
+ if(room)return;
+ total(6);
  if(mode==='loading')return;setup(round,reverse);
  if(kind==='cup'&&!save.cup){save.cup={next:0,points:[0,0,0,0,0,0],diff:save.difficulty};persist()}
  race=new Race({trial,model:save.car,mods:save.mods,difficulty:save.difficulty,onEvent:event,record:trial?save.ghost[recordKey()]||[]:[]});
@@ -267,6 +270,7 @@ function tick(now){
  let delta=(now-prev)/1000,dt=clamp(delta,0,.55);prev=now;
  if(delta>.043)slow++;else slow=Math.max(0,slow-1);
  if(slow>15&&quality>.7){quality*=.83;slow=0;resize()}
+ if(room){onlineFrame(dt);return}
  if(mode==='count'){
   let old=Math.ceil(count);count-=clamp(delta,0,1);if(Math.ceil(count)!==old){if(count<=0){mode='race';announce('GO');tone(880,.4)}else{announce(Math.ceil(count));tone(440)}}
  }else{
@@ -299,4 +303,287 @@ for(let b of document.querySelectorAll('[data-code]')){
  b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(b.dataset.code);b.classList.add('down')};
  b.onlostpointercapture=b.onpointercancel=b.onpointerup=()=>{keys.delete(b.dataset.code);b.classList.remove('down')}
 }
-window.addEventListener('blur',()=>{clear();if(['count','race'].includes(mode))pause()});document.onvisibilitychange=()=>{if(document.hidden&&['count','race'].includes(mode))pause()}
+window.addEventListener('blur',()=>{clear();if(!room&&['count','race'].includes(mode))pause()});document.onvisibilitychange=()=>{if(document.hidden&&!room&&['count','race'].includes(mode))pause()}
+
+// Private rooms. The host owns the roster, clock, physics and finish order.
+// Guests send controls only. Never accept positions or results from a guest.
+let room=null
+const colors=[...fleetColors,0xff83c5,0x68ebff]
+const total=n=>$('pos').nextElementSibling.textContent=' / '+n
+const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const randomId=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>alphabet[v%32]).join('')
+const clean=s=>String(s||'').replace(/[^\p{L}\p{N} _-]/gu,'').trim().slice(0,14)||'Pilot'
+const valid=s=>/^[A-HJ-NP-Z2-9]{6}$/.test(s)
+const invite=new URL(location.href).searchParams.get('room')?.toUpperCase()
+let nickname=''
+try{nickname=clean(localStorage.getItem('ion-name')||'Pilot '+randomId(3))}catch{nickname='Pilot'}
+function leaveRoom(){
+ const r=room
+ if(!r)return
+ room=null;clearInterval(r.timer);clearTimeout(r.timeout);r.peer?.destroy()
+ total(6);loaded='';clear();announce('');$('wait').hidden=true
+}
+function entrance(error='',code=''){
+ menu()
+ panel('Multiplayer',`
+ <label class="mpLabel">DRIVER NAME<input id="driver" class="mpField" maxlength="14" value="${nickname}"></label>
+ <button class="primary" id="create">Create room</button>
+ <div class="mpLine"><input id="code" class="mpField" aria-label="Room code" placeholder="Room code" maxlength="6" autocomplete="off" style="text-transform:uppercase;margin:0" value="${valid(code)?code:''}"><button id="join">Join room</button></div>
+ <div id="mpError" class="mpError"></div>
+ <p>2–8 drivers · Two laps · Stock cars<br>Share your code with friends only. The host must stay in the race. Direct connections may reveal your IP to other players.</p>`,[],menu)
+ $('mpError').textContent=error
+ function connect(host){
+  const key=host?randomId(6):$('code').value.trim().toUpperCase()
+  if(!valid(key)){$('mpError').textContent='Enter the six characters from your invite.';return}
+  nickname=clean($('driver').value)
+  try{localStorage.setItem('ion-name',nickname)}catch{}
+  sound();openRoom(host,key)
+ }
+ button('create',()=>connect(true));button('join',()=>connect(false))
+ $('code').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();connect(false)}}
+}
+button('online',()=>entrance())
+if(valid(invite))entrance('',invite)
+
+function send(c,data){
+ if(c?.open&&c.dataChannel?.bufferedAmount<128000)c.send(data)
+}
+function broadcast(data){for(const p of room.players)send(p.conn,data)}
+function fail(msg){entrance(msg,room?.host?'':room?.code)}
+function deadline(r,ms,msg){
+ clearTimeout(r.timeout)
+ r.timeout=setTimeout(()=>{if(room===r)fail(msg)},ms)
+}
+async function openRoom(host,code){
+ const me={name:nickname,model:save.car,ready:host,id:randomId(10)}
+ const r=room={host,code,me,players:[me],phase:'connecting',track:0,round:0}
+ panel(host?'Creating room':'Joining '+code,'<p>Connecting to the grid…</p>',[['Cancel',menu]],menu)
+ deadline(r,18000,'Connection timed out. Check the code or try another network.')
+ try{
+  await import('./peerjs.min.js')
+  if(room!==r)return
+  const address='ionrush-v1-'+code
+  const peer=r.peer=new window.Peer(host?address:'ionguest-'+me.id)
+  peer.on('error',e=>{
+   if(room!==r)return
+   if(host&&r.phase!=='connecting'&&['webrtc','peer-unavailable','negotiation-failed'].includes(e.type))return
+   fail(e.type==='peer-unavailable'?'Room not found. Check the code.':e.type==='unavailable-id'?'Code in use. Create a new room.':'Connection failed. Try another network.')
+  })
+  peer.on('disconnected',()=>{if(room===r&&!peer.destroyed)fail('Signalling lost. Rejoin or create another room.')})
+  peer.on('connection',c=>{
+   if(!host||room!==r){c.close();return}
+   let player
+   const timeout=setTimeout(()=>{if(!player)c.close()},12000)
+   c.on('data',m=>{
+    if(room!==r||!m)return
+    if(!player){
+     if(m.type!=='join')return
+     clearTimeout(timeout)
+     if(r.phase!=='lobby'||r.players.length>=8){
+      send(c,{type:'reject',reason:r.phase!=='lobby'?'Race in progress. Try again after the finish.':'Room full. All eight seats are taken.'})
+      setTimeout(()=>c.close(),700);return
+     }
+     player={name:clean(m.name),id:randomId(10),model:[1,2].includes(m.model)?m.model:0,conn:c,ready:false}
+     r.players.push(player);syncLobby();return
+    }
+    if(m.type==='ready'&&r.phase==='lobby'&&m.track===r.track){player.ready=!!m.ready;syncLobby()}
+    if(m.round!==r.round)return
+    if(m.type==='loaded'&&r.phase==='loading'){player.loaded=true;beginIfReady()}
+    if(m.type==='input'&&r.phase==='running'){
+     player.last=performance.now()
+     player.input={gas:!!m.gas,turn:[-1,1].includes(m.turn)?m.turn:0,boost:!!m.boost,brake:!!m.brake}
+    }
+   })
+   const drop=()=>{
+    clearTimeout(timeout)
+    if(room!==r||!player||player.left)return
+    player.left=true;r.players=r.players.filter(p=>p!==player)
+    if(r.phase==='lobby')syncLobby()
+    else if(r.phase==='loading'||r.players.length<2)resetLobby('Driver left. Grid reset.')
+   }
+   c.on('close',drop);c.on('error',drop)
+  })
+  peer.on('open',()=>{
+   if(room!==r)return
+   if(host){r.phase='lobby';syncLobby();return}
+   const c=r.conn=peer.connect(address,{reliable:true,serialization:'json'})
+   c.on('open',()=>send(c,{type:'join',name:nickname,model:me.model}))
+   c.on('close',()=>{if(room===r)fail('Host disconnected. Room closed.')})
+   c.on('error',()=>{if(room===r)fail('Could not reach the host.')})
+   c.on('data',m=>{
+    if(room!==r||!m)return
+    if(m.type==='reject'){fail(m.reason);return}
+    if(m.type==='lobby'){
+     r.phase='lobby';r.track=m.track;r.slot=m.slot;r.list=m.list;r.round=m.round
+     lobby(m.note);return
+    }
+    if(m.type==='load'&&r.phase==='lobby'){r.round=m.round;loadGrid(r);return}
+    if(m.round!==r.round)return
+    if(m.type==='state'&&r.phase==='running')receive(r,m)
+    if(m.type==='results')results(m.rows)
+   })
+  })
+ }catch{if(room===r)fail('Unable to open multiplayer in this browser.')}
+}
+function syncLobby(note=''){
+ const r=room
+ r.list=r.players.map(({name,model,ready})=>({name,model,ready}))
+ r.slot=0
+ r.players.forEach((p,slot)=>send(p.conn,{type:'lobby',slot,list:r.list,track:r.track,round:r.round,note}))
+ lobby(note)
+}
+function lobby(note=''){
+ const r=room
+ clearTimeout(r.timeout);clearInterval(r.timer);menuView()
+ const ready=r.list[r.slot].ready
+ const roster=r.list.map((p,i)=>`<div class="mpRow"><i style="background:#${colors[i].toString(16).padStart(6,'0')}"></i>${clean(p.name)}${i===r.slot?' · You':''}<small>${i===0?'HOST':p.ready?'READY':'WAITING'}</small></div>`).join('')
+ panel('Room · '+r.list.length+'/8',`<div class="mpLine"><span class="gridcode">${r.code}</span><button id="share">Copy invite</button></div>
+ <div class="mpLine">${r.host?'<button id="prevTrack" aria-label="Previous circuit">‹</button>':''}<b>${tracks[r.track].name}</b>${r.host?'<button id="nextTrack" aria-label="Next circuit">›</button>':''}</div>
+ ${roster}<p id="note"></p><button class="primary" id="goGrid">${r.host?'Start race':ready?'Cancel ready':'Ready up'}</button>
+ <button class="ghost" id="leaveGrid">${r.host?'Close room':'Leave room'}</button>`,[],menu)
+ $('note').textContent=note||(r.host?'Start when everyone is ready.':'The host chooses the circuit.')
+ button('share',async()=>{
+  const url=new URL(location.href);url.search='';url.hash='';url.searchParams.set('room',r.code)
+  try{await navigator.clipboard.writeText(url.href);if($('share'))$('share').textContent='Copied!'}catch{prompt('Copy invite',url.href)}
+ })
+ button('leaveGrid',menu)
+ if(r.host){
+  for(const [id,d] of [['prevTrack',-1],['nextTrack',1]])button(id,()=>{
+   r.track=(r.track+d+tracks.length)%tracks.length
+   r.players.slice(1).forEach(p=>p.ready=false);syncLobby()
+  })
+  $('goGrid').disabled=r.list.length<2||!r.list.every(p=>p.ready)
+  button('goGrid',()=>{
+   r.round++;r.players.forEach(p=>{p.loaded=false;p.input={}})
+   broadcast({type:'load',round:r.round});loadGrid(r)
+  })
+ }else button('goGrid',()=>{sound();send(r.conn,{type:'ready',ready:!ready,track:r.track})})
+}
+function menuView(){
+ mode='menu';showHud(false);clear();announce('');mix();$('wait').hidden=true
+}
+function resetLobby(note){
+ const r=room
+ r.phase='lobby';r.players.slice(1).forEach(p=>p.ready=false);syncLobby(note)
+}
+function exitPrompt(){
+ if($('panel').open){$('panel').close();return}
+ clear()
+ const back=()=>$('panel').close()
+ panel('Race in progress','<p>The clock keeps running.</p>',[['Keep racing',back],[room.host?'End room for everyone':'Leave room',menu]],back)
+}
+
+async function loadGrid(r){
+ const roundId=r.round
+ r.phase='loading';mode='loading';kind='online';trial=reverse=false;round=r.track
+ setup(round,false);clear();$('panel').close();$('wait').hidden=false
+ $('wait').textContent='Loading · '+level.name
+ r.grid=r.list.map((p,slot)=>({...p,slot}))
+ r.grid.unshift(...r.grid.splice(r.slot,1))
+ race=new Race({model:r.grid[0].model,onEvent:event})
+ race.cars=r.grid.map(({model,slot})=>({...new Race({model}).me,slot,s:-Math.floor(slot/2)*7,x:slot%2?2.7:-2.7}))
+ car=race.me=race.cars[0];bots=race.cars.slice(1);ghost=null
+ clock=hit=steer=flash=shake=mist=0;count=3;rank=r.slot+1;using=false;cam=0;status='';spark=[]
+ total(r.grid.length);$('score').firstElementChild.hidden=false;$('laps').textContent=' / 2'
+ deadline(r,45000,'A driver could not load the track in time.')
+ try{
+  await init()
+  if(room!==r||r.phase!=='loading'||roundId!==r.round){loaded='';return}
+  showHud(true);draw(0);hud();$('wait').textContent='Waiting for drivers…'
+  if(r.host){r.me.loaded=true;beginIfReady()}
+  else{
+   r.phase='running';r.lastPacket=performance.now();r.target=null
+   r.timer=setInterval(()=>{
+    if(performance.now()-r.lastPacket>12000){fail('Host stopped responding.');return}
+    send(r.conn,{type:'input',round:r.round,...controls()})
+   },33)
+   send(r.conn,{type:'loaded',round:r.round})
+  }
+ }catch(e){console.error(e);if(room===r)fail('Unable to load this circuit. Please retry.')}
+}
+function controls(){
+ return {gas:keys.has('KeyW'),brake:keys.has('KeyS'),boost:keys.has('ShiftLeft'),turn:+keys.has('KeyD')-keys.has('KeyA')}
+}
+function beginIfReady(){
+ const r=room
+ if(!r.players.every(p=>p.loaded))return
+ clearTimeout(r.timeout);r.phase='running'
+ const owners=new Map()
+ r.drivers=r.players.map((p,i)=>{
+  const events=[]
+  const sim=new Race({model:p.model,onEvent:(...args)=>events.push(args)})
+  sim.me=race.cars[i];sim.cars=[sim.me];sim.field=race.cars;sim.owners=owners
+  owners.set(sim.me,sim)
+  return {p,sim,events,slot:i}
+ })
+ r.start=performance.now()+3000;r.elapsed=0;r.cutoff=240
+ r.timer=setInterval(()=>simulate(r),1000/30)
+ simulate(r)
+}
+function simulate(r){
+ const now=performance.now(),time=(now-r.start)/1000
+ r.me.input=controls();r.me.last=now
+ const field=r.drivers.filter(d=>!d.p.left).map(d=>d.sim.me)
+ for(const d of r.drivers){
+  d.sim.field=field
+  if(d.p.left)d.sim.me.s=d.sim.end+150
+ }
+ let left=Math.min(.25,time-r.elapsed)
+ while(left>0){
+  const dt=Math.min(1/90,left)
+  for(const {p,sim} of r.drivers)if(!p.left)sim.step(dt,now-p.last<600?p.input:{})
+  for(const {sim} of r.drivers){
+   const a=sim.me
+   for(const b of field)if(a.slot<b.slot)sim.contact(a,b)
+  }
+  left-=dt;r.elapsed+=dt
+ }
+ const order=r.drivers.slice().sort((a,b)=>Number(!!a.p.left)-Number(!!b.p.left)||(a.sim.me.finish||Infinity)-(b.sim.me.finish||Infinity)||b.sim.me.s-a.sim.me.s||a.slot-b.slot)
+ if(order[0].sim.me.finish)r.cutoff=Math.min(r.cutoff,order[0].sim.me.finish+30)
+ const cars=r.drivers.map(({sim:{me:o}})=>[o.s,o.x,o.v,o.air,o.up,o.turn,o.kick,o.roll,o.bonus,o.finish].map(v=>Math.round(v*1000)/1000))
+ for(const d of r.drivers){
+  if(d.p.left)continue
+  const {energy,hull,draft,using,lap}=d.sim
+  const snapshot={type:'state',round:r.round,time:time<0?time:r.elapsed,cars,energy,hull,draft,using,lap,rank:order.indexOf(d)+1,events:d.events.splice(0)}
+  if(d.slot===0)receive(r,snapshot)
+  else send(d.p.conn,snapshot)
+ }
+ if(r.elapsed>=r.cutoff||field.every(o=>o.finish)){
+  const rows=order.map(({p,sim})=>({name:p.name,time:p.left?0:sim.me.finish}))
+  broadcast({type:'results',round:r.round,rows});results(rows)
+ }
+}
+function receive(r,m){
+ clearTimeout(r.timeout);r.lastPacket=performance.now()
+ if(mode==='loading'){mode='count';prev=performance.now();$('wait').hidden=true;announce(3);tone(440)}
+ const old=Math.ceil(count)
+ count=Math.max(0,-m.time);clock=Math.max(0,m.time)
+ if(count&&Math.ceil(count)!==old){announce(Math.ceil(count));tone(440)}
+ if(!count&&mode==='count'){mode='race';announce('GO');tone(880,.4)}
+ r.target=m.cars;rank=m.rank;using=!!m.using
+ race.energy=m.energy;race.hull=m.hull;race.draft=m.draft;race.lap=m.lap
+ for(const args of m.events)event(...args)
+}
+const fields=['s','x','v','air','up','turn','kick','roll','bonus','finish']
+function onlineFrame(dt){
+ const r=room
+ if(!r.target)return
+ const factor=Math.min(1,dt*28)
+ for(const o of race.cars){
+  const values=r.target[o.slot]
+  fields.forEach((f,i)=>{
+   o[f]=i<2&&Math.abs(values[i]-o[f])<9?o[f]+(values[i]-o[f])*factor:values[i]
+  })
+ }
+ steer=car.turn;flash=Math.max(0,flash-dt)
+ if(clock>.68)announce(car.finish?'FINISHED':'')
+ draw(Math.min(.1,dt));hud();mix()
+ if(car.finish)$('status').textContent=format(car.finish)+' · WAITING FOR DRIVERS'
+}
+function results(rows){
+ const r=room
+ clearInterval(r.timer);r.phase='results';mode='results';clear();announce('');mix()
+ panel('Race results',rows.map((p,i)=>row((i+1)+' · '+clean(p.name),p.time?format(p.time):'DNF')).join('')+
+ (r.host?'':'<p>Waiting for the host to reopen the grid.</p>'),
+ r.host?[['Back to lobby',()=>resetLobby('')],['Close room',menu]]:[['Leave room',menu]],null)
+}

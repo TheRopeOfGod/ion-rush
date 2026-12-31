@@ -130,8 +130,8 @@ export async function lightweight(canvas,sky,trees){
   b.save();if(o.ghost)b.globalAlpha=.31;
   b.save();b.translate(a,y);b.scale(1,.27);let g=b.createRadialGradient(0,0,0,0,0,2.66*s);g.addColorStop(0,'#000511');g.addColorStop(.52,'#030913bd');g.addColorStop(1,'#02080c00');b.fillStyle=g;b.fillRect(-3*s,-3*s,6*s,6*s);b.restore();
   b.save();b.translate(a,cY);b.rotate(o.turn*.18+o.kick*.56+o.roll);
-  b.drawImage(cars[i?i:o.model||0],-w/2,-h/2,w,h);b.restore();
-  b.save();b.translate(a,2*y-cY);b.scale(1,-1);b.globalAlpha=o.ghost?.085:.27;b.drawImage(cars[i?i:o.model||0],-w/2,-h/2,w,h);b.restore();
+  b.drawImage(cars[i?1+(i-1)%5:o.model||0],-w/2,-h/2,w,h);b.restore();
+  b.save();b.translate(a,2*y-cY);b.scale(1,-1);b.globalAlpha=o.ghost?.085:.27;b.drawImage(cars[i?1+(i-1)%5:o.model||0],-w/2,-h/2,w,h);b.restore();
   b.restore();if(!i&&using&&!o.ghost){for(let k of [-1,1]){let X=a+k*s*.612,Y=cY+.46*s;let g=b.createLinearGradient(0,Y,0,Y+s*1.94);g.addColorStop(0,'#fbffff');g.addColorStop(.21,'#00eeffb0');g.addColorStop(1,'#1cfaff00');poly(g,[X-s*.18,Y],[X+s*.18,Y],[X+s*.05,Y+s*2.25],[X-s*.05,Y+s*2.25])}}
  }
  bots.map((o,i)=>[o,i+1,wrap(o.s-base)]).sort((a,b)=>b[2]-a[2]).forEach(([o,i,z])=>{if(o.s<2*L+115&&z>2&&z<150)drawCar(o,i,z)});

@@ -38,7 +38,7 @@ export class Race{
   const side=sign(dx||normal);
   if(lateral){let friction=clamp((a.v-b.v)*.08,-1.7,1.7);a.v-=friction;b.v+=friction}
   else {let shove=Math.min(8,closing*.26);a.dx-=side*shove*invA;b.dx+=side*shove*invB}
-  this.impact(a,closing*invA,side);this.impact(b,closing*invB,-side)
+  this.impact(a,closing*invA,side);(this.owners?.get(b)||this).impact(b,closing*invB,-side)
  }
  wall(o){
   if(Math.abs(o.x)<6.08)return;
@@ -52,7 +52,7 @@ export class Race{
  }
  pilot(o,dt,input){
   const cfg=vehicles[o.model],grip=level.grip*(cfg.grip+this.mods[1]*.065);
-  const slip=this.cars.some(b=>b!==o&&!b.finish&&norm(b.s-o.s)>5&&norm(b.s-o.s)<26&&Math.abs(o.x-b.x)<2.06&&o.v>19);
+  const slip=(this.field||this.cars).some(b=>b!==o&&!b.finish&&norm(b.s-o.s)>5&&norm(b.s-o.s)<26&&Math.abs(o.x-b.x)<2.06&&o.v>19);
   this.draft=clamp(this.draft+dt*(slip?1.52:-2.23),0,1);
   this.streak+=dt;
   if(this.streak>3.5)this.hull=Math.min(100,this.hull+dt*4);
