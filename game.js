@@ -350,8 +350,9 @@ function tell(r,data){for(const p of r.players)p.link?.send(data)}
 function fail(msg){entrance(msg,room?.host?'':room?.code)}
 function deadline(r,ms,msg){
  clearTimeout(r.timeout)
- r.timeout=setTimeout(()=>{if(room===r)fail(msg)},ms)
+ r.timeout=setTimeout(()=>{if(room===r)fail(msg===NO_HOST&&!r.net?.reachable()?BLOCKED:msg)},ms)
 }
+const BLOCKED='This network blocks the connection between players. Try another one, such as mobile data.'
 const NO_HOST='The host did not answer. Ask them to keep the game open on their screen, then try again.'
 async function openRoom(host,code){
  const me={name:nickname,model:save.car,ready:host}
@@ -359,7 +360,7 @@ async function openRoom(host,code){
  panel(host?'Creating room':'Joining '+code,'<p>Connecting to the grid…</p>',[['Cancel',menu]],menu)
  deadline(r,25000,host?'Could not open a room. Check your internet connection.':NO_HOST)
  try{
-  const net=await import('./net.js?v=rooms2')
+  const net=await import('./net.js?v=rooms3')
   if(room!==r)return
   if(host){
    r.net=net.openHost(code,{ready(){if(room===r&&r.phase==='connecting'){r.phase='lobby';syncLobby()}},link:l=>meet(r,l)})
@@ -417,6 +418,9 @@ function welcomeBack(r,player,round){
  if(r.phase==='results')player.link.send({type:'results',round:r.round,rows:r.rows})
 }
 function sweep(r){
+ // Friends can only reach this room directly, and that often fails. Say so before they try.
+ r.cut=r.net.reachable()?0:(r.cut||0)+1
+ if(r.cut>10&&r.phase==='lobby'&&r.list.length<2&&$('note'))$('note').textContent='This network limits connections, so friends may not get in. Another one, such as mobile data, can help.'
  for(const p of r.players.slice(1))if(p.lost&&performance.now()-p.lost>COMEBACK)drop(r,p)
 }
 function drop(r,player){
