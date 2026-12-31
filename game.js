@@ -7,8 +7,9 @@ import {lightweight} from './lite.js?v=rooms1';
 const $=id=>document.getElementById(id),keys=new Set(),clamp=T.MathUtils.clamp;
 let mode='menu',cam=0,muted=false,audio,volume,osc,filter,wind,using=false,clock=0,count=3,rank=6,hit=0,steer=0,flash=0,delay,feedback;
 let engine,scene,camera,mirror,target,course,car,bots=[],quality=1,slow=0,lite,race,ghost,ghostView,loaded='',round=0,reverse=false,kind='quick',trial=false,shake=0,spinSide=1;
-let save={bank:0,wins:0,car:0,mods:[0,0,0],best:{},ghost:{},cup:null,difficulty:1,events:0};
+let save={bank:0,wins:0,car:0,mods:[0,0,0],best:{},ghost:{},cup:null,difficulty:1,events:0,auto:true};
 const mobile=matchMedia('(pointer:coarse)').matches;
+let thumbs=mobile;
 try{Object.assign(save,JSON.parse(localStorage.getItem('ion-series-2')||'{}'));let old=+localStorage.getItem('ion-koenji-two');if(old&&!save.best['0-f-r'])save.best['0-f-r']=old}catch{}
 function persist(){try{localStorage.setItem('ion-series-2',JSON.stringify(save))}catch{try{localStorage.setItem('ion-series-2',JSON.stringify({...save,ghost:{}}))}catch{}}}
 const recordKey=()=>round+'-'+(reverse?'b':'f')+'-'+(trial?'t':'r');
@@ -42,21 +43,40 @@ function mix(){
  filter.frequency.setTargetAtTime(190+v*6+(using?590:0),t,.064);wind.gain.setTargetAtTime(.002+v*.0018+(hit>.22?.38:0),t,.035)
 }
 function button(id,fn){$(id).onclick=()=>{$(id).blur();fn()}}
-button('audio',()=>{muted=!muted;$('audio').querySelector('use').setAttribute('href',muted?'#mute':'#sound');$('audio').ariaLabel=muted?'Enable sound':'Mute';if(!muted){sound();tone(520)}mix()});
+button('audio',()=>{muted=!muted;$('audio').querySelector('use').setAttribute('href',muted?'#mute':'#sound');$('audio').ariaLabel=muted?'Enable sound':'Mute';if(!muted){sound();tone(520)}mix();options()});
 if(!document.fullscreenEnabled)$('expand').hidden=true;
-button('expand',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('expand').hidden=true}});
+button('expand',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('expand').hidden=true}});document.addEventListener('fullscreenchange',options);
 button('view',()=>cam=(cam+1)%3);button('hold',pause);
-function panel(title,content,items,cancel,wide=false){
- $("panel").classList.toggle("wide",wide);$("panel").scrollTop=0;
- $('body').innerHTML='<h2>'+title+'</h2>'+content;
+function panel(title,content,items,cancel,wide=false,foot=''){
+ const p=$('panel'),areas=()=>[p,...p.querySelectorAll('.scroll,.grid')];
+ // The same screen drawn again, after picking a car for example, stays where the player had scrolled.
+ const at=p.open&&$('body').firstElementChild?.innerHTML===title?areas().map(n=>[n.scrollTop,n.scrollLeft]):[];
+ p.classList.toggle("wide",wide);p.scrollTop=0;
+ // On touch the heading takes the focus. Otherwise the phone opens its keyboard for the first field.
+ $('body').innerHTML='<h2'+(thumbs?' tabindex="-1" autofocus':'')+'>'+title+'</h2><div class="scroll">'+content+'</div>'+foot;
  if(cancel){let b=document.createElement('button');b.className='close';b.ariaLabel='Close';b.innerHTML='<svg><use href="#close"/></svg>';b.onclick=cancel;$('body').append(b)}
- items.forEach(([label,action],i)=>{let b=document.createElement('button');b.className=i?'ghost':'primary';b.textContent=label;b.onclick=action;$('body').append(b)});
- $('panel').oncancel=e=>{e.preventDefault();if(cancel)cancel()};if(!$('panel').open)$('panel').showModal()
+ const list=document.createElement('div');list.className='choices';if(items.length)$('body').append(list);
+ items.forEach(([label,action],i)=>{let b=document.createElement('button');b.className=i?'ghost':'primary';b.textContent=label;b.onclick=action;list.append(b)});
+ p.oncancel=e=>{e.preventDefault();if(cancel)cancel()};if(!p.open)p.showModal();
+ areas().forEach((n,i)=>{if(at[i])[n.scrollTop,n.scrollLeft]=at[i]})
 }
+// Switches for touch players, on the pause and controls screens.
+const switches=()=>thumbs?'<div class="tools options"><button id="optAuto">Auto throttle<b></b></button><button id="optSound">Sound<b></b></button>'+(document.fullscreenEnabled?'<button id="optFull">Full screen<b></b></button>':'')+'</div>':'';
+function options(){
+ for(const [id,on,flip] of [['optAuto',save.auto,()=>{save.auto=!save.auto;persist();throttle();options()}],['optSound',!muted,()=>$('audio').click()],['optFull',!!document.fullscreenElement,()=>$('expand').click()]]){
+  const b=$(id);if(!b)continue;
+  b.ariaPressed=on;b.lastElementChild.textContent=on?'On':'Off';b.onclick=flip
+ }
+}
+function throttle(){document.documentElement.classList.toggle('manual',!save.auto)}
 function help(back){
- const list=mobile?[['Accelerate','Hold GO'],['Steer','‹  /  ›'],['Slow down','BRAKE'],['Use energy','BOOST'],['Change view','Camera icon']]:[['Accelerate','W  /  ↑'],['Steer','A D  /  ← →'],['Brake','S  /  ↓'],['Boost','Shift  /  Space'],['Camera','C'],['Pause','Esc  /  P'],['Restart','R']];
- panel('Controls',list.map(([a,b])=>row(a,b)).join('')+'<p>Cross cyan strips for boost. Hit gold ramps above 108 km/h to jump. Draft behind rivals to recharge. Slow down before tight corners and countersteer through bends.</p><p>Heavy impacts cause a spin. Avoid contact for four seconds to start repairing your hull.</p>',[['Got it',back]],back)
+ const app=matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches||navigator.standalone;
+ const list=thumbs?[['Accelerate',save.auto?'Automatic':'Hold GO'],['Steer','Arrows, left thumb'],['Slow down','Hold BRAKE'],['Use energy','Hold BOOST'],['Change view','Camera icon'],...document.fullscreenEnabled||app?[]:[['Full screen','Share, then Add to Home Screen']]]:[['Accelerate','W  /  ↑'],['Steer','A D  /  ← →'],['Brake','S  /  ↓'],['Boost','Shift  /  Space'],['Camera','C'],['Pause','Esc  /  P'],['Restart','R']];
+ panel('Controls',switches()+'<div class="rows">'+list.map(([a,b])=>row(a,b)).join('')+'</div><div class="tips"><p>Cross cyan strips for boost. Hit gold ramps above 108 km/h to jump. Draft behind rivals to recharge. Slow down before tight corners and countersteer through bends.</p><p>Heavy impacts cause a spin. Avoid contact for four seconds to start repairing your hull.</p></div>',[['Got it',back]],back);
+ options();if($('optAuto'))$('optAuto').addEventListener('click',()=>help(back))
 }
+// The result screen opens under a thumb that may still be tapping boost, so its buttons wait a moment.
+function settle(){if(!thumbs)return;const b=$('body');b.style.pointerEvents='none';setTimeout(()=>b.style.pointerEvents='',800)}
 function home(){
  $('carname').textContent=vehicles[save.car].name.toUpperCase();$('bank').textContent=save.bank.toLocaleString('en-US')+' CR';$('wins').textContent=save.wins;
  $('cupText').textContent=save.cup?'Resume cup · '+(save.cup.next+1)+'/6':'Championship'
@@ -64,7 +84,7 @@ function home(){
 home();
 function row(a,b,cls=''){return '<div class="row '+cls+'"><b>'+a+'</b><span>'+b+'</span></div>'}
 function showHud(active){$('hud').hidden=$('fx').hidden=$('hold').hidden=$('view').hidden=!active;$('menu').hidden=active}
-function clear(){keys.clear();document.querySelectorAll('.down').forEach(n=>n.classList.remove('down'))}
+function clear(){keys.clear();fingers.clear();document.querySelectorAll('.down').forEach(n=>n.classList.remove('down'))}
 function menu(){leaveRoom();$('panel').close();$('wait').hidden=true;mode='menu';showHud(false);clear();$('signal').hidden=true;mix();home()}
 let before;
 function pause(){
@@ -73,7 +93,7 @@ function pause(){
  if(!['race','count'].includes(mode))return;
  before=mode;mode='paused';clear();mix();pauseMenu()
 }
-function pauseMenu(){panel('Paused','<div class="kicker">'+level.name+' &nbsp; / &nbsp; '+(trial?'Time trial':levels[save.difficulty])+'</div>',[['Resume',resume],['Restart race',start],['Controls',()=>help(pauseMenu)],['Main menu',menu]],resume)}
+function pauseMenu(){panel('Paused','<div class="kicker">'+level.name+' &nbsp; / &nbsp; '+(trial?'Time trial':levels[save.difficulty])+'</div>'+switches(),[['Resume',resume],['Restart race',start],['Controls',()=>help(pauseMenu)],['Main menu',menu]],resume);options()}
 function resume(){mode=before;$('panel').close();prev=performance.now();mix()}
 function garage(back){
  let stats=vehicles.map((v,i)=>'<button class="car '+(i===save.car?'active':'')+'" id="v'+i+'"><img src="car'+i+'.webp" alt=""><div class="caption"><b>'+v.name+'</b><small>'+v.type+'</small></div><div class="stats">'+['Speed','Launch','Handling','Armor'].map((a,j)=>'<div class="stat"><span>'+a+'</span><div class="meter"><i style="width:'+Math.min(100,[v.speed*1.04+save.mods[0]*2,v.accel*3.9,v.grip*71+save.mods[1]*4,v.mass*72][j])+'%"></i></div></div>').join('')+'</div></button>').join('');
@@ -81,7 +101,7 @@ function garage(back){
   let n=save.mods[i],cost=(n+1)*300;
   return '<div class="tune"><b>'+name+'</b><span>'+['+'+(2.15*n*3.6).toFixed(0)+' km/h','+'+Math.round(n*6.5)+'% grip','+'+Math.round((.355/(.355-n*.031)-1)*100)+'% duration'][i]+' &nbsp; · &nbsp; '+n+'/3</span><button id="mod'+i+'" '+(n>=3||cost>save.bank?'disabled':'')+'>'+(n>=3?'Max level':'Upgrade · '+cost+' CR')+'</button></div>'
  }).join('')
- panel('Garage','<div class="kicker">'+save.bank+' CR &nbsp; / &nbsp; '+vehicles[save.car].name+' equipped</div><div class="grid">'+stats+'</div><p>Upgrades apply to your entire garage. Earn credits by finishing races.</p>'+tuning+'<div class="bottom"><button class="primary" id="done">Done</button></div>',[],back,true);
+ panel('Garage','<div class="kicker">'+save.bank+' CR &nbsp; / &nbsp; '+vehicles[save.car].name+' equipped</div><div class="grid cars">'+stats+'</div><div class="tuning"><p>Upgrades apply to your entire garage. Earn credits by finishing races.</p>'+tuning+'</div>',[],back,true,'<div class="bottom"><button class="primary" id="done">Done</button></div>');
  vehicles.forEach((v,i)=>{button('v'+i,()=>{save.car=i;persist();home();garage(back)});button('mod'+i,()=>{let n=save.mods[i],cost=(n+1)*300;if(n<3&&cost<=save.bank){save.bank-=cost;save.mods[i]++;persist();home();garage(back);tone(730)}})});
  button('done',back)
 }
@@ -93,8 +113,9 @@ function choose(){
  setup(round,reverse);
  let cards=tracks.map((v,i)=>'<button id="track'+i+'" class="'+(round===i?'active':'')+'"><img src="round'+i+'.webp" alt=""><div class="caption"><b>'+v.name+'</b><small>'+(v.len/1000).toFixed(2)+' km &nbsp; / &nbsp; '+v.weather+'</small></div>'+(round===i?'<span class="picked">SELECTED</span>':'')+'</button>').join('');
  let info=trial?'One lap. Beat your personal ghost.':'Two laps. Six racers.';
- panel(trial?'Time trial':'Quick race','<div class="kicker">'+info+'</div><div class="grid">'+cards+'</div><div class="bottom"><div class="tools"><button id="rev">'+(reverse?'Reverse':'Forward')+'</button>'+(trial?'':difficulty())+'<button id="pick">'+vehicles[save.car].name+'</button></div><button id="race" class="primary">Start race</button></div><p>'+level.name+' • '+level.tubes.length+' tunnels • Best '+format(save.best[recordKey()])+'</p>',[],menu,true);
+ panel(trial?'Time trial':'Quick race','<div class="kicker">'+info+'</div><div class="grid circuits">'+cards+'</div>',[],menu,true,'<div class="bottom"><div class="tools"><button id="rev">'+(reverse?'Reverse':'Forward')+'</button>'+(trial?'':difficulty())+'<button id="pick">'+vehicles[save.car].name+'</button></div><button id="race" class="primary">Start race</button></div><p class="best">'+level.name+' • '+level.tubes.length+' tunnels • Best '+format(save.best[recordKey()])+'</p>');
  tracks.forEach((v,i)=>button('track'+i,()=>{round=i;choose()}));button('rev',()=>{reverse=!reverse;choose()});if(!trial)changeDifficulty(choose);
+ if(thumbs)$('track'+round).scrollIntoView({block:'nearest',inline:'nearest'});
  button('pick',()=>garage(choose));button('race',start)
 }
 function standings(scores){
@@ -107,7 +128,7 @@ function cup(){
  kind='cup';trial=false;reverse=false;round=save.cup?.next||0;setup(round);
  if(save.cup)save.difficulty=save.cup.diff;
  const title=save.cup?'Round '+(round+1)+' / 6':'Championship';
- panel(title,'<div class="split"><div><img src="round'+round+'.webp"><div class="raceinfo"><canvas id="tiny" width="220" height="136"></canvas><div><b>'+level.name+'</b><small>'+level.weather+' • 2 × '+(L/1000).toFixed(2)+' km</small></div></div><p>Earn 15, 11, 8, 5, 3 or 1 point per round. Highest total after six races wins. Progress saves after each finish.</p></div><div><div class="kicker">'+(save.cup?levels[save.difficulty]+' standings':'World series calendar')+'</div>'+(save.cup?board(save.cup.points):tracks.map((t,i)=>row('0'+(i+1)+' &nbsp; '+t.name,t.weather,i===0?'me':'')).join(''))+'</div></div><div class="bottom"><div class="tools">'+(!save.cup?difficulty():'<button id="abandon">Reset cup</button>')+'<button id="pick">'+vehicles[save.car].name+' · Garage</button></div><button id="race" class="primary">Start race</button></div>',[],menu,true)
+ panel(title,'<div class="split"><div><img src="round'+round+'.webp"><div class="raceinfo"><canvas id="tiny" width="220" height="136"></canvas><div><b>'+level.name+'</b><small>'+level.weather+' • 2 × '+(L/1000).toFixed(2)+' km</small></div></div><p>Earn 15, 11, 8, 5, 3 or 1 point per round. Highest total after six races wins. Progress saves after each finish.</p></div><div><div class="kicker">'+(save.cup?levels[save.difficulty]+' standings':'World series calendar')+'</div>'+(save.cup?board(save.cup.points):tracks.map((t,i)=>row('0'+(i+1)+' &nbsp; '+t.name,t.weather,i===0?'me':'')).join(''))+'</div></div>',[],menu,true,'<div class="bottom"><div class="tools">'+(!save.cup?difficulty():'<button id="abandon">Reset cup</button>')+'<button id="pick">'+vehicles[save.car].name+' · Garage</button></div><button id="race" class="primary">Start race</button></div>')
  map('tiny');button('pick',()=>garage(cup));button('race',start);
  if(!save.cup)changeDifficulty(cup);else button('abandon',()=>panel('Reset cup?','<p>Your current championship standings will be lost. You keep your credits, cars, upgrades and records.</p>',[['Keep progress',cup],['Reset cup',()=>{save.cup=null;persist();home();cup()}]],cup))
 }
@@ -130,8 +151,8 @@ function finish(){
  const title=finale?(winner?'Series champion':'Series complete'):trial?(record?'New record':'Trial complete'):['Victory','2nd place','3rd place','4th place','5th place','6th place'][rank-1];
  let details=row('Finish',format(clock))+race.stats.map((lap,i)=>row('Lap '+(i+1),format(lap))).join('')+row('Top speed',Math.round(race.peak*3.6)+' km/h')+row('Crashes',race.crashes);
  let right=cupScore?board(cupScore):trial?row('Previous best',format(best))+row('Personal best',format(save.best[key]))+'<p>Ghost playback is saved locally for best laps under three minutes.</p>':order.map((o,i)=>row((i+1)+' &nbsp; '+names[o.i],o.finish?format(o.finish):Math.max(1,Math.round(race.end-o.s))+' m left',o.i?'':'me')).join('');
- panel(title,'<div class="kicker">'+level.name+' · '+(trial?'Solo':'P'+rank+' / 6')+' · +'+gain+' CR'+(record?' · New best':'')+'</div><div class="split" style="margin-top:22px"><div>'+details+'</div><div>'+right+'</div></div><div class="bottom"><div class="tools"><button id="quit">Main menu</button><button id="nextgarage">Garage</button></div><button id="again" class="primary">'+(cupScore?(finale?'New season':'Next round'):'Race again')+'</button></div>',[],menu,true);
- button('quit',menu);button('again',cupScore?cup:start);button('nextgarage',()=>garage(cupScore?cup:choose))
+ panel(title,'<div class="kicker">'+level.name+' · '+(trial?'Solo':'P'+rank+' / 6')+' · +'+gain+' CR'+(record?' · New best':'')+'</div><div class="split" style="margin-top:22px"><div>'+details+'</div><div>'+right+'</div></div>',[],menu,true,'<div class="bottom"><div class="tools"><button id="quit">Main menu</button><button id="nextgarage">Garage</button></div><button id="again" class="primary">'+(cupScore?(finale?'New season':'Next round'):'Race again')+'</button></div>');
+ settle();button('quit',menu);button('again',cupScore?cup:start);button('nextgarage',()=>garage(cupScore?cup:choose))
 }
 function announce(s){$('signal').hidden=!s;$('signal').textContent=s}
 let sun,hemi,rim,trail=[],status='',spark=[],flashColor='',mist=0;
@@ -186,6 +207,7 @@ function crashSound(strength){
  src.connect(low).connect(g).connect(audio.destination);src.start();tone(69,.28)
 }
 function event(type,amount,side){
+ if(thumbs&&!muted)navigator.vibrate?.({hit:25,wreck:[70,40,110],boost:14}[type]||0);
  if(type==='hit'){
   hit=.47;shake=clamp(amount*.039,.08,1);spinSide=side;crashSound(amount);
   for(let i=0;i<Math.min(54,5+amount*2.7);i++)spark.push({x:.5+side*.13,y:.63,dx:side*(Math.random()*.68-.2),dy:Math.random()*.88-.7,life:.17+Math.random()*.4})
@@ -259,9 +281,9 @@ function effects(dt,t,dark){
  for(let p of spark){p.life-=dt;p.x+=p.dx*dt;p.y+=p.dy*dt;p.dy+=1.46*dt;x.strokeStyle=p.life>.21?'#fff5b4':'#ff8b0b';x.lineWidth=2;x.beginPath();x.moveTo(p.x*w,p.y*h);x.lineTo((p.x+p.dx*.026)*w,(p.y+p.dy*.026)*h);x.stroke()}spark=spark.filter(p=>p.life>0)
 }
 function hud(){
- $('km').textContent=Math.round(car.v*3.6);$('energy').style.width=race.energy*100+'%';$('time').textContent=clock?format(clock):'00:00.000';$('pos').textContent=rank;$('lap').textContent=race.lap;map('map');
+ $('km').textContent=Math.round(car.v*3.6);$('energy').style.width=race.energy*100+'%';$('charge').style.clipPath='inset('+(100-race.energy*100)+'% 0 0)';$('time').textContent=clock?format(clock):'00:00.000';$('pos').textContent=rank;$('lap').textContent=race.lap;map('map');
  $('hull').style.width=race.hull+'%';$('hull').style.background=race.hull<35?'#ff633a':'#5ef0e3';$('hp').textContent='HULL '+Math.ceil(race.hull)+'%';
- $('status').textContent=flash>0?status:race.draft>.5?'SLIPSTREAM':using?'BOOST':trial&&ghost?(car.s>ghost.s?'AHEAD ':'BEHIND ')+Math.round(Math.abs(car.s-ghost.s))+' M':mode==='count'?level.name.toUpperCase():''
+ $('status').textContent=flash>0?status:race.draft>.5?'SLIPSTREAM':using?'BOOST':trial&&ghost?(car.s>ghost.s?'AHEAD ':'BEHIND ')+Math.round(Math.abs(car.s-ghost.s))+' M':mode==='count'?(thumbs&&save.auto&&(save.told||0)<3?'THROTTLE IS AUTOMATIC':level.name.toUpperCase()):''
 }
 let prev=0;
 function tick(now){
@@ -272,9 +294,9 @@ function tick(now){
  if(slow>15&&quality>.7){quality*=.83;slow=0;resize()}
  if(room){onlineFrame(dt);return}
  if(mode==='count'){
-  let old=Math.ceil(count);count-=clamp(delta,0,1);if(Math.ceil(count)!==old){if(count<=0){mode='race';announce('GO');tone(880,.4)}else{announce(Math.ceil(count));tone(440)}}
+  let old=Math.ceil(count);count-=clamp(delta,0,1);if(Math.ceil(count)!==old){if(count<=0){mode='race';announce('GO');tone(880,.4);if(thumbs&&save.auto&&(save.told||0)<3){save.told=(save.told||0)+1;persist()}}else{announce(Math.ceil(count));tone(440)}}
  }else{
-  let input={gas:keys.has('KeyW'),turn:+keys.has('KeyD')-keys.has('KeyA'),boost:keys.has('ShiftLeft'),brake:keys.has('KeyS')};
+  let input=controls();
   let left=dt;flash=Math.max(0,flash-dt);
   while(left>0){let step=Math.min(1/90,left);race.step(step,input);left-=step}
   clock=race.time;rank=race.rank;steer=car.turn;using=race.using;
@@ -295,14 +317,44 @@ window.addEventListener('keydown',e=>{
  if($('panel').open){if(e.code==='KeyP'&&mode==='paused')resume();return}
  if(mode==='menu'){if(e.code==='Enter'&&document.activeElement===document.body)cup();return}
  if(!['race','count'].includes(mode))return;
+ if(bind[e.code]||/^Key[WASD]$/.test(e.code))touching(false);
  if(bind[e.code])e.preventDefault();keys.add(bind[e.code]||e.code);
  if(e.repeat)return;if(['Escape','KeyP'].includes(e.code)){e.preventDefault();pause()}if(e.code==='KeyC')cam=(cam+1)%3;if(e.code==='KeyR')start()
 });
 window.addEventListener('keyup',e=>keys.delete(bind[e.code]||e.code));
-for(let b of document.querySelectorAll('[data-code]')){
- b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(b.dataset.code);b.classList.add('down')};
- b.onlostpointercapture=b.onpointercancel=b.onpointerup=()=>{keys.delete(b.dataset.code);b.classList.remove('down')}
+// Touch controls. A finger presses the nearest button of the pad it landed on, and can slide to the next one without lifting.
+const fingers=new Map(),keypad=[...document.querySelectorAll('[data-code]')];
+function press(){
+ const held=new Set(fingers.values());
+ for(const b of keypad){const down=held.has(b);if(down===b.classList.contains('down'))continue;b.classList.toggle('down',down);if(down)keys.add(b.dataset.code);else keys.delete(b.dataset.code)}
 }
+for(const pad of document.querySelectorAll('.pad')){
+ const nearest=e=>{
+  let best,gap=Infinity;
+  for(const b of pad.children){
+   if(!b.offsetWidth)continue;
+   const r=b.getBoundingClientRect(),d=Math.hypot(Math.max(r.left-e.clientX,0,e.clientX-r.right),Math.max(r.top-e.clientY,0,e.clientY-r.bottom));
+   if(d<gap){gap=d;best=b}
+  }
+  return best
+ };
+ pad.onpointerdown=e=>{e.preventDefault();pad.setPointerCapture(e.pointerId);fingers.set(e.pointerId,nearest(e));press()};
+ pad.onpointermove=e=>{if(fingers.has(e.pointerId)){fingers.set(e.pointerId,nearest(e));press()}};
+ pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{if(fingers.delete(e.pointerId))press()};
+ // Keeps iPhones from zooming, selecting text or swiping back a page from the edge.
+ pad.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});pad.oncontextmenu=e=>e.preventDefault()
+}
+// The layout follows what the player uses: a finger brings the touch controls, a driving key hides them.
+function touching(on){if(thumbs!==on){thumbs=on;clear()}document.documentElement.classList.toggle('touch',on)}
+touching(mobile);throttle();
+for(const type of ['pointerdown','click'])window.addEventListener(type,e=>{if(e.pointerType==='touch'&&!thumbs&&(type==='click'||!$('hud').hidden))touching(true)});
+// A phone that goes to sleep pauses the race, and closes the room for everyone if it is the host.
+let awake;
+if(mobile&&navigator.wakeLock)setInterval(async()=>{
+ const want=!document.hidden&&(!!room||['race','count'].includes(mode));
+ if(want&&!awake){awake=true;try{awake=await navigator.wakeLock.request('screen');awake.onrelease=()=>awake=null}catch{awake=null}}
+ else if(!want&&awake?.release)awake.release()
+},3000);
 window.addEventListener('blur',()=>{clear();if(!room&&['count','race'].includes(mode))pause()});document.onvisibilitychange=()=>{if(document.hidden&&!room&&['count','race'].includes(mode))pause()}
 
 // Private rooms. The host owns the roster, clock, physics and finish order.
@@ -327,9 +379,9 @@ function leaveRoom(){
 function entrance(error='',code=''){
  menu()
  panel('Multiplayer',`
- <label class="mpLabel">DRIVER NAME<input id="driver" class="mpField" maxlength="14" value="${nickname}"></label>
+ <label class="mpLabel">DRIVER NAME<input id="driver" class="mpField" maxlength="14" autocomplete="off" enterkeyhint="done" value="${nickname}"></label>
  <button class="primary" id="create">Create room</button>
- <div class="mpLine"><input id="code" class="mpField" aria-label="Room code" placeholder="Room code" maxlength="6" autocomplete="off" style="text-transform:uppercase;margin:0" value="${valid(code)?code:''}"><button id="join">Join room</button></div>
+ <div class="mpLine"><input id="code" class="mpField" aria-label="Room code" placeholder="Room code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" style="text-transform:uppercase;margin:0" value="${valid(code)?code:''}"><button id="join">Join room</button></div>
  <div id="mpError" class="mpError"></div>
  <p>2–8 drivers · Two laps · Stock cars<br>Share your code with friends only. The host keeps the game open for everyone. Direct connections may reveal your IP to other players.</p>`,[],menu)
  $('mpError').textContent=error
@@ -475,17 +527,18 @@ function lobbyFor(r,player,note=''){
  return {type:'lobby',slot:r.players.indexOf(player),list:r.list,track:r.track,round:r.round,note}
 }
 function lobby(note=''){
- const r=room
+ const r=room,sharing=thumbs&&!!navigator.share
  clearTimeout(r.timeout);r.stop?.();menuView()
  const ready=r.list[r.slot].ready
  const roster=r.list.map((p,i)=>`<div class="mpRow"><i style="background:#${colors[i].toString(16).padStart(6,'0')}"></i>${clean(p.name)}${i===r.slot?' · You':''}<small>${i===0?'HOST':p.away?'RECONNECTING':p.ready?'READY':'WAITING'}</small></div>`).join('')
- panel('Room · '+r.list.length+'/8',`<div class="mpLine"><span class="gridcode">${r.code}</span><button id="share">Copy invite</button></div>
- <div class="mpLine">${r.host?'<button id="prevTrack" aria-label="Previous circuit">‹</button>':''}<b>${tracks[r.track].name}</b>${r.host?'<button id="nextTrack" aria-label="Next circuit">›</button>':''}</div>
- ${roster}<p id="note"></p><button class="primary" id="goGrid">${r.host?'Start race':ready?'Cancel ready':'Ready up'}</button>
- <button class="ghost" id="leaveGrid">${r.host?'Close room':'Leave room'}</button>`,[],menu)
+ panel('Room · '+r.list.length+'/8',`<div class="lobby"><div class="mpLine"><span class="gridcode">${r.code}</span><button id="share">${sharing?'Invite friends':'Copy invite'}</button></div>
+ <div class="mpLine">${r.host?'<button id="prevTrack" aria-label="Previous circuit"><svg><use href="#left"/></svg></button>':''}<b>${tracks[r.track].name}</b>${r.host?'<button id="nextTrack" aria-label="Next circuit"><svg><use href="#right"/></svg></button>':''}</div>
+ <div class="roster">${roster}</div><p id="note"></p></div>`,[],menu,false,`<div class="choices"><button class="primary" id="goGrid">${r.host?'Start race':ready?'Cancel ready':'Ready up'}</button>
+ <button class="ghost" id="leaveGrid">${r.host?'Close room':'Leave room'}</button></div>`)
  $('note').textContent=note||(r.host?r.list.length<2?'Share the code and keep this page open.':'Start when everyone is ready.':'The host chooses the circuit.')
  button('share',async()=>{
   const url=new URL(location.href);url.search='';url.hash='';url.searchParams.set('room',r.code)
+  if(sharing){navigator.share({title:'ION RUSH',text:'Race me in ION RUSH. Room '+r.code,url:url.href}).catch(()=>{});return}
   try{await navigator.clipboard.writeText(url.href);if($('share'))$('share').textContent='Copied!'}catch{prompt('Copy invite',url.href)}
  })
  button('leaveGrid',menu)
@@ -512,7 +565,8 @@ function exitPrompt(){
  if($('panel').open){$('panel').close();return}
  clear()
  const back=()=>$('panel').close()
- panel('Race in progress','<p>The clock keeps running.</p>',[['Keep racing',back],[room.host?'End room for everyone':'Leave room',menu]],back)
+ panel('Race in progress','<p>The clock keeps running.</p>'+switches(),[['Keep racing',back],[room.host?'End room for everyone':'Leave room',menu]],back)
+ options()
 }
 
 async function loadGrid(r){
@@ -561,7 +615,10 @@ function late(r){
  },45000)
 }
 function controls(){
- return {gas:keys.has('KeyW'),brake:keys.has('KeyS'),boost:keys.has('ShiftLeft'),turn:+keys.has('KeyD')-keys.has('KeyA')}
+ const boost=keys.has('ShiftLeft')
+ // On touch the car accelerates by itself, unless the player turned that off or is reading a menu mid-race.
+ const auto=thumbs&&(boost||save.auto&&!$('panel').open)
+ return {gas:auto||keys.has('KeyW'),brake:keys.has('KeyS'),boost,turn:+keys.has('KeyD')-keys.has('KeyA')}
 }
 function beginIfReady(){
  const r=room
@@ -661,5 +718,6 @@ function results(rows){
  panel('Race results',rows.map((p,i)=>row((i+1)+' · '+clean(p.name),p.time?format(p.time):'DNF')).join('')+
  (r.host?'':'<p>Waiting for the host to reopen the grid.</p>'),
  r.host?[['Back to lobby',()=>resetLobby('')],['Close room',menu]]:[['Leave room',menu]],null)
+ settle()
 }
 window.addEventListener('pagehide',()=>{if(room)menu()})

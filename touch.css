@@ -1,0 +1,231 @@
+/* Phones and tablets. Everything here only applies while the player uses touch (html.touch, set in game.js). */
+.touch{
+ --l:max(20px,env(safe-area-inset-left));--r:max(20px,env(safe-area-inset-right));
+ --t:max(14px,env(safe-area-inset-top));--b:max(16px,env(safe-area-inset-bottom));
+ --glass:#07131bc4;--line:#ffffff40;
+ /* Race pads */
+ --key:clamp(80px,12vw,100px);--tall:clamp(76px,21vh,92px);--lift:0px;
+}
+.touch body{position:fixed;inset:0;overscroll-behavior:none}
+.touch button{backdrop-filter:none}
+.touch nav{top:var(--t);right:var(--r);gap:10px;z-index:2}
+.touch nav button{width:48px;height:48px;background:var(--glass);border-color:var(--line)}
+.touch nav svg{width:21px;height:21px}
+
+/* ---------- Main menu ---------- */
+.touch #menu{display:grid;padding:var(--t) var(--r) var(--b) var(--l);grid-template-columns:auto 1fr;grid-template-rows:48px minmax(0,1fr) auto auto auto minmax(0,1.2fr) auto;column-gap:24px}
+.touch #title{display:contents}
+.touch .brand,.touch #foot{position:static}
+.touch .brand{grid-area:1/1/2/3;justify-self:start;height:48px;font-size:12px}
+.touch h1{grid-area:3/1;width:min(34vw,58vh,430px)}
+.touch .venue{grid-area:4/1;margin:12px 0 16px;font-size:12px}
+.touch .actions{grid-area:5/1/6/3;flex-wrap:nowrap;gap:12px;margin:0}
+.touch .actions button{height:54px;font-size:20px;padding:0 26px}
+.touch .links{grid-area:7/1;margin:0;gap:0;flex-wrap:nowrap;align-self:end}
+.touch .links button{flex-direction:column;gap:5px;min-width:84px;height:58px;padding:0 10px;font-size:12px;line-height:1;letter-spacing:.02em;background:var(--glass);border:0;border-left:1px solid #ffffff24}
+.touch .links button:first-child{padding:0 10px;border:0;border-radius:6px 0 0 6px}
+.touch .links button:last-child{border-radius:0 6px 6px 0}
+.touch .links svg{display:block;width:22px;height:22px}
+.touch #foot{grid-area:7/2;justify-self:end;align-self:end;gap:18px;font-size:14px;letter-spacing:.05em;white-space:nowrap;text-shadow:0 1px 5px #000}
+.touch #foot small{font-size:11px;letter-spacing:.1em;color:#ffffffd9;margin-bottom:4px}
+.touch #foot .record{padding-left:18px}
+
+/* ---------- Race: information on top, thumbs below, the road stays free ---------- */
+.touch #hud{background:linear-gradient(180deg,#071523c4,#07152361 24%,transparent 40%);text-shadow:0 0 7px #03131bd9,0 1px 2px #03131b}
+.touch #hud:not([hidden])~nav #audio,.touch #hud:not([hidden])~nav #expand{display:none}
+.touch #score{left:var(--l);top:var(--t);gap:20px}
+.touch #score strong{font-size:34px}.touch #score span{font-size:18px}
+.touch #score small,.touch #speed small{font-size:11px;letter-spacing:.1em;margin-bottom:3px}
+.touch #time{top:var(--t);font-size:28px}
+.touch #status{top:calc(var(--t) + 40px);font-size:16px}
+.touch #map{left:calc(var(--l) - 8px);bottom:auto;top:calc(var(--t) + 58px);width:104px}
+.touch #speed{right:var(--r);bottom:auto;top:calc(var(--t) + 58px);width:112px;line-height:1}
+.touch #km{font-size:40px}
+.touch #speed .bar:not(.health),.touch #speed label:not(#hp){display:none}
+.touch #speed .health{height:5px;margin:5px 0}.touch #hp{font-size:11px;letter-spacing:.08em}
+.touch #signal{top:36%}
+.touch #touch{display:block;position:absolute;inset:0;pointer-events:none;text-shadow:none}
+/* A pad reaches past its buttons to the edges of the screen, so a thumb that lands beside a button still counts. */
+.touch .pad{position:absolute;bottom:0;display:flex;gap:6px;pointer-events:auto;touch-action:none;padding-top:26px;padding-bottom:calc(var(--b) + var(--lift))}
+.touch #wheel{left:0;padding-left:var(--l);padding-right:30px}
+.touch #pedals{right:0;padding-right:var(--r);padding-left:30px;align-items:flex-end}
+.touch .pad button{position:relative;overflow:hidden;flex-direction:column;gap:3px;width:var(--key);height:var(--tall);padding:0;border:1px solid var(--line);border-radius:10px;background:var(--glass);transform:skew(-8deg);transition:none;font:16px race,sans-serif;letter-spacing:.04em;text-transform:uppercase}
+.touch .pad svg,.touch .pad span{position:relative;transform:skew(8deg)}
+.touch #wheel svg{width:42px;height:42px;stroke-width:2.600}
+.touch #pedals svg{width:26px;height:26px;stroke-width:2.400}
+.touch .pad .brake{width:calc(var(--key)*.78);height:calc(var(--tall)*.8)}
+.touch .pad .boost svg{color:var(--acid)}
+.touch .pad .boost{border-color:#d4fc3699}
+/* The boost button is its own fuel gauge. */
+.touch #charge{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:var(--acid);color:#111808}
+.touch .pad #charge svg{color:#111808}
+.touch .pad .down{background:#fff;color:#091118;border-color:#fff}
+.touch .pad .boost.down{background:var(--glass);color:#fff}.touch .pad .boost.down #charge{background:#fff}
+.touch .pad .go{display:none}
+.touch.manual #pedals{display:grid;grid-template:auto auto/auto auto;justify-items:end}
+.touch.manual .pad .go{display:flex}.touch .pad .go:not(.down) svg{color:var(--acid)}
+.touch.manual .pad .boost{grid-area:1/1/2/3;width:100%;height:calc(var(--tall)*.72)}
+.touch.manual .pad .brake{height:var(--tall)}
+
+/* ---------- Screens ---------- */
+.touch dialog[open]{display:flex}
+.touch dialog{padding:22px 24px 24px;max-width:none}
+.touch #body{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
+.touch #body>*{flex:none}
+.touch #body>.scroll{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.touch .scroll::-webkit-scrollbar,.touch .grid::-webkit-scrollbar{display:none}
+.touch dialog h2{outline:0;font-size:38px;line-height:1.1;margin:0 0 12px;padding-right:60px}
+.touch dialog .close{top:16px;right:16px;width:48px;height:48px}
+.touch dialog .kicker{font-size:13px;letter-spacing:.1em;margin-bottom:8px}
+.touch #body p{font-size:15px;margin:12px 0}
+.touch .choices{display:grid;gap:10px;margin-top:16px}
+.touch dialog .choices button{margin:0;height:52px;font-size:20px}
+.touch .row{min-height:42px;padding:8px 0}
+.touch .tools{gap:8px}
+.touch .tools button,.touch .tune button{min-height:46px;padding:0 14px;font-size:14px}
+.touch .options{margin:4px 0 12px}
+.touch .options button{flex:1 1 140px;justify-content:space-between;white-space:nowrap}
+.touch .options b{color:#ffffffb3;font-weight:400}.touch .options [aria-pressed=true]{border-color:#d4fc3677}.touch .options [aria-pressed=true] b{color:var(--acid)}
+.touch .bottom{margin-top:14px;gap:10px;flex-wrap:nowrap}
+.touch .bottom .primary{height:52px;font-size:20px;padding:0 28px;flex:none}
+.touch #body p.best{color:#d7e4ea}
+.touch .grid .caption small{font-size:12px;color:#ffffffcc}
+.touch .grid .active{box-shadow:inset 0 0 0 1px var(--acid)}
+/* 16px or more: below that an iPhone zooms into the page when a field is tapped. */
+.touch #body .mpField{font-size:17px;min-height:48px}
+.touch #body .mpLine button{min-height:48px;padding:0 12px}
+.touch #body .mpLine #prevTrack,.touch #body .mpLine #nextTrack{flex:0 0 52px}
+.touch #body .mpLine b{text-align:center}.touch #body .mpLine b:first-child{text-align:left}
+.touch .mpRow small{font-size:12px;letter-spacing:.08em;margin-bottom:0}
+.touch #body .roster:has(.mpRow:nth-child(7)) .mpRow{padding:3px 0;line-height:1.25}
+.touch #body .mpError:empty{display:none}
+/* Room for the slanted button edges, which a scrolling box would cut off. */
+.touch .scroll:has(#driver){margin:0 -8px;padding:2px 8px}
+
+/* Phones: the big screens fill the display. */
+@media(max-width:600px),(max-height:620px){
+ .touch dialog.wide{inset:0;margin:0;width:100%;height:100%;max-height:none;border:0;border-radius:0;padding:var(--t) var(--r) var(--b) var(--l)}
+ .touch dialog.wide #body>.scroll{flex:1}
+ .touch dialog.wide h2{display:flex;align-items:center;min-height:48px;font-size:32px;margin-bottom:6px}
+ .touch dialog.wide .close{top:var(--t);right:var(--r)}
+}
+
+/* Held upright */
+@media(max-aspect-ratio:1/1){
+ .touch{--key:clamp(76px,24vw,128px);--tall:clamp(88px,12.500vh,118px)}
+ .touch #menu{grid-template-columns:minmax(0,1fr);grid-template-rows:48px auto auto minmax(0,1fr) auto auto auto;row-gap:0;column-gap:0;background:linear-gradient(180deg,#07141c 0%,#07141c 22%,transparent 42%,transparent 54%,#07141c 72%),url(cover.webp) 78% 46%/auto min(60vh,112vw) no-repeat,#07141c}
+ .touch h1{grid-area:2/1;width:min(68vw,34vh);margin-top:14px}
+ .touch .venue{grid-area:3/1;margin:14px 0 0}
+ .touch #foot{grid-area:5/1;justify-self:stretch;justify-content:space-between;gap:8px;margin-bottom:18px}
+ .touch .actions{grid-area:6/1;margin-bottom:14px}
+ .touch .actions button{flex:1 1 auto;padding:0 14px;height:58px}
+ .touch .links{grid-area:7/1}
+ .touch .links button{flex:1;min-width:0;height:64px;padding:0 4px;font-size:clamp(11px,3.050vw,14px);letter-spacing:0}
+ .touch .links button:first-child{padding:0 4px}
+ .touch #score{gap:16px}.touch #score strong{font-size:30px}.touch #score span{font-size:16px}
+ .touch #time{font-size:23px;top:calc(var(--t) + 4px)}
+ .touch #pedals{flex-direction:column}
+ .touch .pad .boost{width:calc(var(--key)*1.24)}
+ .touch .pad .brake{width:calc(var(--key)*1.24);height:calc(var(--tall)*.62)}
+ .touch.manual{--key:clamp(72px,21.500vw,124px)}
+ .touch.manual .pad .brake{width:calc(var(--key)*.92);height:var(--tall)}
+ .touch.manual .pad .go{width:calc(var(--key)*.92)}
+ .touch #wait::after{content:'Turn sideways for a wider view of the road';align-self:start;font:15px info,sans-serif;text-transform:none;color:#d7e4ea}
+ .touch .split{grid-template-columns:minmax(0,1fr);gap:16px}
+ .touch .bottom{flex-direction:column;align-items:stretch;order:2}.touch #body p.best{order:1;margin:14px 0 0}.touch .choices{order:3}
+ .touch .bottom .primary{width:100%}
+ .touch .bottom .tools{flex-wrap:nowrap}.touch .bottom .tools button{flex:1 1 auto}
+}
+@media(max-aspect-ratio:1/1) and (max-width:600px){
+ .touch #time{left:48%}@media(max-width:350px){.touch #time{font-size:20px;left:47%}.touch .brand{font-size:10px;letter-spacing:.12em}.touch .actions button{font-size:18px;padding:0 10px;white-space:nowrap}.touch #body p.best{font-size:13px}}
+ .touch #status{top:calc(var(--t) + 134px);font-size:15px}
+ /* Small screens come up from the bottom, where the thumbs are. With a text field they go on top, clear of the keyboard. */
+ .touch dialog:not(.wide){width:100%;margin:auto 0 0;max-height:calc(100% - var(--t));border-width:1px 0 0;border-radius:14px 14px 0 0;padding-bottom:calc(var(--b) + 6px)}
+ .touch dialog:not(.wide):has(#driver){margin:0 0 auto;border-width:0 0 1px;border-radius:0 0 14px 14px;padding-top:var(--t)}
+ .touch dialog:not(.wide):has(#driver) .close{top:var(--t)}
+ .touch .circuits{grid-template-columns:1fr 1fr;gap:10px}
+ @media(min-height:760px){.touch .circuits img{aspect-ratio:1.75}}@media(max-height:700px){.touch .circuits img,.touch .split img{aspect-ratio:3}}
+ .touch .grid .caption{padding:10px 10px 12px}.touch .grid .caption b{font-size:19px}
+ .touch .grid .caption small{letter-spacing:0}.touch .circuits .caption small{white-space:nowrap;font-size:clamp(11px,3.100vw,13px);word-spacing:-.04em}
+ .touch .tune{display:grid;grid-template-columns:1fr auto;gap:3px 12px}.touch .tune button{grid-area:1/2/3/3;min-width:148px}
+}
+/* Held sideways, phone */
+@media(min-aspect-ratio:1/1) and (max-height:620px){
+ .touch #foot{padding-bottom:6px}
+ @media(max-width:740px){.touch #menu{column-gap:14px}.touch #foot{gap:9px;font-size:13px;letter-spacing:.02em}.touch #foot small{letter-spacing:.05em}.touch #foot .record{padding-left:9px}.touch .links button{min-width:0;padding:0 9px}.touch .links button:first-child{padding:0 9px}}
+ .touch dialog:not(.wide){width:min(660px,100% - var(--l) - var(--r));max-height:calc(100% - 16px);padding:16px 22px 18px}
+ .touch dialog:not(.wide) h2{font-size:32px;min-height:44px;margin-bottom:6px;display:flex;align-items:center}
+ .touch dialog:not(.wide) .close{top:12px;right:14px}
+ .touch .choices{grid-template-columns:1fr 1fr;margin-top:12px}.touch .choices button:only-child{grid-column:1/-1}
+ .touch .rows{display:grid;grid-template-columns:1fr 1fr;column-gap:28px}.touch .rows .row{min-height:36px;padding:5px 0}
+ .touch .scroll:has(#driver){display:grid;grid-template-columns:1fr 1fr;column-gap:12px;align-items:end}.touch .scroll:has(#driver)>*{grid-column:1/-1}.touch .scroll:has(#driver)>label{grid-column:1}.touch .scroll:has(#driver)>#create{grid-column:2;margin:0 0 15px;height:48px}
+ /* Circuits: swipe sideways, with Start race always in reach. */
+ .touch .circuits{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;gap:12px;margin:10px 0 0;padding-right:var(--r);height:calc(100% - 32px);min-height:118px}
+ .touch .circuits,.touch .circuits *{touch-action:pan-x}
+ .touch .circuits button{display:flex;flex-direction:column;align-items:stretch;gap:0;flex:0 0 clamp(200px,27.5vw,290px);scroll-snap-align:start}
+ .touch .circuits img{flex:1;min-height:0;aspect-ratio:auto}
+ .touch .scroll:has(.circuits){margin-right:calc(var(--r)*-1)}
+ .touch .grid .caption{padding:9px 12px 11px}
+ .touch #body p.best{position:absolute;top:var(--t);right:calc(var(--r) + 62px);margin:0;height:48px;display:flex;align-items:center;font-size:14px}
+ .touch .bottom{margin-top:12px}
+ /* Garage: cars on the left, upgrades on the right. */
+ .touch .scroll:has(.cars){display:grid;grid-template-columns:1.3fr 1fr;grid-template-rows:auto 1fr;column-gap:26px}
+ .touch .scroll:has(.cars) .kicker{grid-column:1/-1}
+ .touch .scroll:has(.cars)~.bottom{display:none}
+ @media(max-width:620px){.touch .scroll:has(.cars){grid-template-columns:1fr}.touch #foot .record:last-child{display:none}.touch .links button{font-size:11px;white-space:nowrap}}
+ .touch .tuning{margin-top:4px}
+ .touch .tune{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:9px 0}.touch .tune:first-of-type{border-top:0}.touch .tune button{grid-area:1/2/3/3;min-width:134px;padding:0 10px;font-size:13px;white-space:nowrap}
+ .touch .tuning{display:flex;flex-direction:column}.touch #body .tuning p{order:1;font-size:14px}
+ .touch .tips{display:grid;grid-template-columns:1.35fr 1fr;column-gap:28px}.touch #body .tips p{font-size:14px;line-height:1.42;margin:10px 0 0}
+ .touch .scroll:has(.tips)~.choices{display:none}
+ .touch .split{grid-template-columns:1fr 1fr;gap:26px}.touch .split img{aspect-ratio:3.4}
+ .touch .split .row{min-height:36px;padding:5px 0}.touch .kicker+.split{margin-top:0!important}
+ .touch .lobby{display:grid;grid-template-columns:1fr 1fr;column-gap:26px;align-content:start;grid-template-rows:auto auto 1fr}
+ .touch .lobby>*{grid-column:1}.touch .lobby .roster{grid-area:1/2/4/3;margin-top:6px}
+ .touch .lobby .mpLine{margin:6px 0}
+}
+/* Cars: one row each, picture, name, then the four stats. */
+@media(max-width:600px),(max-height:620px){
+ .touch .cars{display:flex;flex-direction:column;gap:7px;margin:4px 0}
+ .touch .tune span{letter-spacing:0;white-space:nowrap}
+ .touch .grid button.car{display:grid;grid-template-columns:29% minmax(0,1fr) minmax(0,1.150fr);grid-template-rows:auto;align-items:center;gap:0}
+ .touch .grid .car img{grid-row:1;width:100%;height:100%;min-height:72px;aspect-ratio:auto}
+ .touch .grid .car .caption{padding:6px 4px 6px 12px}.touch .grid .car .caption b{font-size:19px}.touch .grid .car .caption small{letter-spacing:0}
+ .touch .grid .car .stats{padding:6px 12px 6px 4px}
+ .touch .grid .car .stat{grid-template-columns:58px minmax(0,1fr);font-size:12px;margin:2px 0;line-height:1.15}
+}
+/* Tablets: room for bigger pads, placed where the thumbs are when the tablet is held by its sides. */
+@media(min-width:601px) and (min-height:621px){
+ .touch{--l:max(34px,env(safe-area-inset-left));--r:max(34px,env(safe-area-inset-right));--t:max(26px,env(safe-area-inset-top));--b:max(28px,env(safe-area-inset-bottom));--key:128px;--tall:116px;--lift:7vh}
+ .touch nav button{width:54px;height:54px}
+ .touch .brand{height:54px;font-size:13px}
+ .touch #menu{grid-template-rows:54px minmax(0,1fr) auto auto auto minmax(0,1fr) auto}
+ .touch h1{width:min(40vw,520px)}
+ .touch .venue{font-size:14px;margin:20px 0 30px}
+ .touch .actions button{height:66px;font-size:26px;padding:0 34px}
+ .touch .links button{min-width:116px;height:76px;font-size:14px;gap:8px}.touch .links svg{width:27px;height:27px}
+ .touch #foot{font-size:16px;gap:26px}.touch #foot small{font-size:12px}.touch #foot .record{padding-left:26px}
+ .touch #score strong{font-size:50px}.touch #score span{font-size:25px}.touch #score small,.touch #speed small{font-size:13px}
+ .touch #time{font-size:36px}.touch #status{top:calc(var(--t) + 54px);font-size:20px}
+ .touch #map{width:168px;top:calc(var(--t) + 88px)}
+ .touch #speed{width:168px;top:calc(var(--t) + 76px)}.touch #km{font-size:62px}.touch #hp{font-size:13px}
+ .touch .pad{gap:10px}.touch .pad button{font-size:20px}
+ .touch #wheel svg{width:56px;height:56px}.touch #pedals svg{width:34px;height:34px}
+ .touch dialog:not(.wide){width:min(590px,92vw);padding:30px 34px 34px}
+ .touch dialog h2{font-size:48px}
+ .touch dialog.wide{max-height:calc(100% - 48px);padding:30px 34px}
+ .touch dialog .close{top:24px;right:24px}
+ .touch .grid .caption b{font-size:25px}.touch .grid .caption small{font-size:14px}
+ .touch .stat{font-size:14px;margin:8px 0}
+ .touch .tune{padding:10px 0}
+ .touch #score{gap:28px}
+ @media(max-height:900px){.touch .cars img{aspect-ratio:2.5}.touch .stat{margin:6px 0}}
+}
+@media(min-width:601px) and (min-height:621px) and (max-aspect-ratio:1/1){
+ .touch{--lift:5vh}
+ .touch #menu{grid-template-rows:54px auto auto minmax(0,1fr) auto auto auto}
+ .touch h1{width:min(62vw,40vh);margin-top:26px}
+ .touch .grid{grid-template-columns:repeat(2,1fr)}.touch .cars{grid-template-columns:repeat(3,1fr)}
+ .touch .bottom{flex-direction:row}.touch .bottom .primary{width:auto}.touch .bottom .tools button{flex:none}
+ .touch .split{grid-template-columns:1fr 1fr;gap:28px}
+}

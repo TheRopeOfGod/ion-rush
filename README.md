@@ -2,6 +2,18 @@
 
 Serve this directory over HTTP or GitHub Pages. All six original lightweight vehicle sprites and environment textures are included. Live gameplay not verified.
 
+## Phones and tablets
+
+The game switches to touch controls when it is played with fingers, and back as soon as a driving key is pressed.
+
+- The car accelerates by itself. Turn **Auto throttle** off under Controls or on the pause screen to get a GO button instead.
+- Left thumb steers. Slide between the arrows without lifting.
+- Right thumb holds BOOST or BRAKE. The boost button is also the gauge: it empties as energy is used.
+- It works upright and sideways. Sideways shows more of the road.
+- iPhones cannot show a web page in full screen. Use Share, then Add to Home Screen, and open the game from there.
+
+All touch styling is in `touch.css`, on top of `style.css`.
+
 ## Multiplayer
 
 Serve the game over HTTPS or localhost. Open Multiplayer, enter a driver name and create a room. Send the six-character code or use Copy invite. Friends can enter the code under Multiplayer or follow the link and press Join room. Choose a car in Garage before joining.
