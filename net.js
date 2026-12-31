@@ -5,8 +5,10 @@
 //  2. relay:  small encrypted notes through free public MQTT relays over secure WebSocket. Works wherever websites do.
 // Both give the game the same link: send (always arrives, in order), cast (fast, only the newest matters), close.
 
-// In order of preference. The first one that is up carries every fast message, the others a thinner copy as backup.
-const RELAYS=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt','wss://test.mosquitto.org:8081/mqtt']
+// All of them carry every message, so a room goes on when one is down. shiftr.io uses the ordinary web port (443), which
+// also gets through school and work networks that close all other ports. Its name and password are public and the same for all.
+// EMQX limits how much one player may send, so it only gets every other fast message.
+const RELAYS=[{url:'wss://public.cloud.shiftr.io/',login:'public'},{url:'wss://broker.hivemq.com:8884/mqtt'},{url:'wss://broker.emqx.io:8084/mqtt',thin:true}]
 const ICE=[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}]
 const DIRECT_FIRST=5000 // how long a guest waits for a direct route before taking the relay
 const SILENT=12000 // a link that says nothing for this long is gone
@@ -69,7 +71,7 @@ class Relayed extends Link{
 // One relay: just enough MQTT 3.1.1 to join a topic, send and receive, and come back after a drop.
 const text=s=>{const b=enc.encode(s);return glue([b.length>>8,b.length&255],b)}
 const packet=(head,...body)=>{const b=glue(...body),size=[];let n=b.length;do{size.push(n%128|(n>127?128:0));n>>=7}while(n);return glue([head],size,b)}
-function line(url,listen,heard,changed){
+function line({url,login,thin},listen,heard,changed){
  let ws,buf=new Uint8Array(0),up=false,over=false,wait=1000,last=0,timer
  const drop=()=>{if(up){up=false;changed()}if(over)return;clearTimeout(timer);timer=setTimeout(dial,wait*(.7+Math.random()*.6));wait=Math.min(15000,wait*1.7)}
  function dial(){
@@ -77,7 +79,7 @@ function line(url,listen,heard,changed){
   let sock;buf=new Uint8Array(0);last=now()
   try{sock=ws=new WebSocket(url,'mqtt')}catch{drop();return}
   sock.binaryType='arraybuffer'
-  sock.onopen=()=>sock.send(packet(0x10,text('MQTT'),[4,2,0,40],text('ir'+token(14))))
+  sock.onopen=()=>sock.send(packet(0x10,text('MQTT'),[4,login?0xc2:2,0,40],text('ir'+token(14)),...(login?[text(login),text(login)]:[])))
   sock.onmessage=e=>{if(sock!==ws)return;last=now();buf=glue(buf,new Uint8Array(e.data));read(sock)}
   sock.onclose=()=>{if(sock===ws){ws=null;drop()}}
  }
@@ -95,6 +97,7 @@ function line(url,listen,heard,changed){
  }
  dial()
  return {
+  thin,
   up:()=>up,
   send(topic,bytes){if(up&&ws?.readyState===1&&ws.bufferedAmount<64000)ws.send(packet(0x30,text(topic),bytes))},
   check(){
@@ -119,7 +122,7 @@ class Hub{
   if(this.over)return
   const topic='ion-rush/'+Array.from(bits.slice(32),b=>b.toString(16).padStart(2,'0')).join('')
   this.to=topic+(this.host?'/g':'/h')
-  this.lines=RELAYS.map(url=>line(url,topic+(this.host?'/h':'/g'),b=>this.hear(b),()=>this.changed()))
+  this.lines=RELAYS.map(relay=>line(relay,topic+(this.host?'/h':'/g'),b=>this.hear(b),()=>this.changed()))
  }
  changed(){
   const up=this.lines.some(l=>l.up())
@@ -129,8 +132,7 @@ class Hub{
   if(!this.key||!this.upAt)return
   const turn=fast?++this.turn:0,iv=crypto.getRandomValues(new Uint8Array(12))
   const bytes=glue(iv,new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},this.key,enc.encode(JSON.stringify({f:this.id,...m})))))
-  // The backups limit how much one player may send, so they get every other fast message.
-  this.lines.forEach((l,i)=>{if(!fast||!i||turn%2)l.send(this.to,bytes)})
+  for(const l of this.lines)if(!fast||!l.thin||turn%2)l.send(this.to,bytes)
  }
  async hear(bytes){
   if(this.over||bytes.length<29||bytes.length>16000)return
@@ -191,7 +193,7 @@ export function openHost(code,{ready,link}){
  introduce(address(code),()=>!over,{open:ready,connection:c=>c.on('open',()=>add(new Direct(c)))}).then(f=>{stopPeer=f;if(over)f()}).catch(()=>{})
  const rest=care(hub,links)
  return {
-  relayed:()=>[...links].some(l=>l.open&&l.kind==='relay'),
+  reachable:()=>hub.upAt>0,
   castRelay:m=>hub.castAll(m),
   close(){if(over)return;over=true;rest();setTimeout(()=>{for(const l of links)l.close();setTimeout(()=>{hub.end();stopPeer?.()},farewell)},farewell)}
  }
@@ -237,6 +239,7 @@ export function openGuest(code,{link,missing}){
  const rest=care(hub,links)
  return {
   dial,
+  reachable:()=>hub.upAt>0,
   close(){if(over)return;over=true;rest();clearInterval(greeting);setTimeout(()=>{for(const l of links)l.close();setTimeout(()=>{hub.end();stopDirect()},farewell)},farewell)}
  }
 }

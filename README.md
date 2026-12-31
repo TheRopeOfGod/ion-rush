@@ -17,8 +17,8 @@ A driver whose connection drops keeps their seat for 15 seconds and is put back 
 There is no game server and nobody needs an account. `net.js` connects each guest to the host and tries two routes at the same time:
 
 1. **Direct.** WebRTC through PeerJS 1.5.5, which is bundled under the MIT license (peerjs.LICENSE). Fastest, but many networks block it, such as mobile data and shared or strict routers.
-2. **Relay.** If no direct route opens within five seconds, or it fails later, messages go through free public MQTT relays over secure WebSocket (HiveMQ first, EMQX and Mosquitto as backup). This works wherever websites do.
+2. **Relay.** If no direct route opens within five seconds, or it fails later, messages go through free public MQTT relays over secure WebSocket (shiftr.io, HiveMQ and EMQX at once, so one may be down). shiftr.io uses the ordinary web port, 443, so this also works on networks that close other ports.
 
-Messages on the relays are encrypted with a key made from the room code. The relays are meant for light use and come with no guarantee. If the game gets a lot of players, run your own and put its address first in `RELAYS` at the top of `net.js`.
+Messages on the relays are encrypted with a key made from the room code. The relays are meant for light use and come with no guarantee. If the game gets a lot of players, run your own and put it in `RELAYS` at the top of `net.js`.
 
 The host simulates controls, drafting and collisions and sends about 30 updates a second on the direct route and 15 on the relay. This is casual play with a trusted host. Share invites only with people you trust: anyone with the code may join an open lobby, and a direct connection can show players each other's network address. Solo modes work without any connection.
